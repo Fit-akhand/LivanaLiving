@@ -2,7 +2,7 @@ import { Building2, UserCog, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import { Button, Card, Field, Input } from '../../components/ui'
+import { Button, Field, Input } from '../../components/ui'
 import { authApi } from '../../services/authApi'
 import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
@@ -10,6 +10,14 @@ import { toast } from '../../store/toastStore'
 import { passwordStrength } from '../../utils/format'
 import { managerApi, staffApi, tenantApi } from '../../services/apis'
 import { homePath } from '../../config/authz'
+
+function AuthSurface({ children }) {
+  return (
+    <div className="relative lg:overflow-hidden lg:rounded-[var(--ll-radius)] lg:border lg:border-line lg:bg-card lg:p-8 lg:shadow-[var(--ll-shadow)]">
+      {children}
+    </div>
+  )
+}
 
 function PasswordField({ id, value, onChange, error, label = 'Password', autoComplete = 'current-password' }) {
   const [show, setShow] = useState(false)
@@ -83,7 +91,7 @@ export function LoginPage() {
   }
 
   return (
-    <Card className="p-6 sm:p-8">
+    <AuthSurface>
       <div className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-strong">
         Sign in
       </div>
@@ -140,7 +148,7 @@ export function LoginPage() {
           ))}
         </div>
       </div> : null}
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -177,7 +185,7 @@ export function SetupOwnerPage() {
   const strength = form.password ? passwordStrength(form.password) : null
 
   return (
-    <Card className="p-6 sm:p-8">
+    <AuthSurface>
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
           Onboarding
@@ -224,7 +232,7 @@ export function SetupOwnerPage() {
           Sign in
         </Link>
       </p>
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -263,7 +271,7 @@ export function VerifyOwnerPage() {
   }
 
   return (
-    <Card className="p-6 sm:p-8">
+    <AuthSurface>
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
           Verification
@@ -298,7 +306,7 @@ export function VerifyOwnerPage() {
       <p className="mt-4 text-sm text-ink-400">
         {seconds > 0 ? `You can request a new OTP in ${seconds}s from setup.` : 'Return to setup to request a new OTP.'}
       </p>
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -323,7 +331,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthSurface>
       <h1 className="font-display text-3xl text-ink-950">Reset password</h1>
       {done ? (
         <p className="mt-4 text-sm text-ink-600">
@@ -340,10 +348,10 @@ export function ForgotPasswordPage() {
           </Button>
         </form>
       )}
-      <Link className="mt-6 inline-block text-sm" to="/login">
-        Back to sign in
+      <Link className="mt-6 inline-block text-sm font-medium text-brand hover:underline" to="/login">
+        ← Back to sign in
       </Link>
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -377,7 +385,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthSurface>
       <h1 className="font-display text-3xl text-ink-950">Choose a new password</h1>
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" label="New password" />
@@ -389,11 +397,11 @@ export function ResetPasswordPage() {
         </div>
         <PasswordField id="confirm-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" label="Confirm password" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading} disabled={!token}>
+        <Button type="submit" loading={loading} disabled={!token} className="w-full" size="lg">
           Update password
         </Button>
       </form>
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -421,17 +429,17 @@ export function AcceptTenantPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthSurface>
       <h1 className="font-display text-3xl text-ink-950">Activate tenant account</h1>
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="tenant-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading} disabled={!token}>
+        <Button type="submit" loading={loading} disabled={!token} className="w-full" size="lg">
           Activate
         </Button>
       </form>
       <p className="mt-5 text-center text-sm text-ink-600">Already have a password? <Link to="/login" className="font-medium text-brand underline-offset-4 hover:underline">Sign in</Link></p>
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -464,19 +472,19 @@ export function ActivateManagerPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthSurface>
       <h1 className="font-display text-3xl text-ink-950">Activate manager account</h1>
       {info ? <p className="mt-2 text-sm text-ink-600">{info.manager?.name || info.managerName} · {info.property?.name}</p> : null}
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="mgr-pass" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         <PasswordField id="mgr-confirm" label="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading}>
+        <Button type="submit" loading={loading} className="w-full" size="lg">
           Activate
         </Button>
       </form>
       <p className="mt-5 text-center text-sm text-ink-600">Already have a password? <Link to="/login" className="font-medium text-brand underline-offset-4 hover:underline">Sign in</Link></p>
-    </Card>
+    </AuthSurface>
   )
 }
 
@@ -508,17 +516,17 @@ export function ActivateStaffPage() {
   }
 
   return (
-    <Card className="p-8">
+    <AuthSurface>
       <h1 className="font-display text-3xl text-ink-950">Activate staff account</h1>
       {info?.staff ? <p className="mt-2 text-sm text-ink-600">{info.staff.name} · {info.staff.designation}</p> : null}
       <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
         <PasswordField id="staff-pass" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading}>
+        <Button type="submit" loading={loading} className="w-full" size="lg">
           Activate
         </Button>
       </form>
       <p className="mt-5 text-center text-sm text-ink-600">Already have a password? <Link to="/login" className="font-medium text-brand underline-offset-4 hover:underline">Sign in</Link></p>
-    </Card>
+    </AuthSurface>
   )
 }

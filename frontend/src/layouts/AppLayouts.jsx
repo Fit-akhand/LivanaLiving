@@ -1165,14 +1165,15 @@ export function AuthLayout() {
         </div>
       </header>
 
-      {/* Sign-in & onboarding forms: rising sheet on mobile, centered pane on desktop */}
-      <section className="relative z-10 -mt-7 flex min-h-[62vh] items-start justify-center rounded-t-[32px] bg-paper px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-8 shadow-[0_-18px_40px_-20px_rgba(0,0,0,.45)] sm:px-8 lg:mt-0 lg:min-h-screen lg:items-center lg:rounded-none lg:bg-paper lg:px-12 lg:py-12 lg:shadow-none">
+      {/* Sign-in & onboarding forms: seamless rising sheet on mobile (no inner card box), centered pane on desktop */}
+      <section className="relative z-10 -mt-7 flex min-h-[64vh] flex-col items-center justify-start rounded-t-[32px] bg-paper px-6 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-18px_40px_-20px_rgba(0,0,0,.45)] sm:px-8 lg:mt-0 lg:min-h-screen lg:justify-center lg:rounded-none lg:bg-paper lg:px-12 lg:py-12 lg:shadow-none">
+        <span className="mb-5 h-1 w-10 rounded-full bg-ink-300/60 lg:hidden" aria-hidden="true" />
         <ThemeToggle className="absolute right-6 top-6 hidden lg:grid" />
-        <div className="relative w-full max-w-[430px] lg:max-w-[440px]">
+        <div className="relative w-full max-w-[420px] lg:max-w-[440px]">
           <div className="settle settle-2">
             <Outlet />
           </div>
-          <InstallTip className="mt-4 lg:hidden" />
+          <InstallTip className="mt-6 lg:hidden" />
         </div>
       </section>
     </div>
