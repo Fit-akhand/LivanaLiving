@@ -87,3 +87,34 @@ test('invitation message names the person, who invited them, the property and th
   // Still reads well when nothing else is known.
   assert.match(TEMPLATES.INVITE({ name: 'A', role: 'a resident', link: 'l' }).body, /you have been invited to join Livana Living as a resident/)
 })
+
+test('sendOtpMessage falls back to email when SMS is unconfigured in production', async () => {
+  const { sendOtpMessage } = await import('../src/messaging/messenger.js')
+  const { PROVIDERS } = await import('../src/messaging/providers.js')
+  const prevNodeEnv = process.env.NODE_ENV
+  const prevSms = process.env.SMS_PROVIDER
+  const prevEmail = process.env.EMAIL_PROVIDER
+  const sent = []
+  PROVIDERS.mockemail = {
+    async send(msg) {
+      sent.push(msg)
+      return { providerId: 'email-1' }
+    },
+  }
+  process.env.NODE_ENV = 'production'
+  process.env.SMS_PROVIDER = 'console'
+  process.env.EMAIL_PROVIDER = 'mockemail'
+  try {
+    const res = await sendOtpMessage('+919000043210', '654321', 5, { email: 'owner@livana.test' })
+    assert.equal(res.status, 'SENT')
+    assert.equal(res.channel, 'EMAIL')
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].to, 'owner@livana.test')
+    assert.match(sent[0].body, /654321/)
+  } finally {
+    delete PROVIDERS.mockemail
+    process.env.NODE_ENV = prevNodeEnv
+    if (prevSms === undefined) delete process.env.SMS_PROVIDER; else process.env.SMS_PROVIDER = prevSms
+    if (prevEmail === undefined) delete process.env.EMAIL_PROVIDER; else process.env.EMAIL_PROVIDER = prevEmail
+  }
+})

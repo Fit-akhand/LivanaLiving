@@ -18,6 +18,7 @@ const hashOtp = async (otp) => {
 export const createOtp = async ({
   identifier,
   purpose,
+  email,
 }) => {
   const normalizedIdentifier = identifier.trim().toLowerCase()
 
@@ -61,10 +62,11 @@ export const createOtp = async ({
     expiresAt,
   })
 
-  await sendOtpMessage(normalizedIdentifier, otp, OTP_EXPIRY_MINUTES)
+  const delivery = await sendOtpMessage(normalizedIdentifier, otp, OTP_EXPIRY_MINUTES, { email })
 
   return {
     expiresIn: OTP_EXPIRY_MINUTES * 60,
+    channel: delivery?.channel || 'CONSOLE',
   }
 }
 

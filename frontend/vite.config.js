@@ -20,6 +20,42 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (
+            id.includes('/recharts/') ||
+            id.includes('/d3-') ||
+            id.includes('/victory-vendor/') ||
+            id.includes('/react-smooth/')
+          ) {
+            return 'vendor-charts'
+          }
+          if (id.includes('/tesseract.js')) {
+            return 'vendor-ocr'
+          }
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/react-router') ||
+            id.includes('/scheduler/')
+          ) {
+            return 'vendor-react'
+          }
+          if (
+            id.includes('/@tanstack/react-query') ||
+            id.includes('/axios/') ||
+            id.includes('/zustand/')
+          ) {
+            return 'vendor-data'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   server: {
     port: 5183,
     strictPort: true,

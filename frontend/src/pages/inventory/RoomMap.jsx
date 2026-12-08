@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Pencil, Phone, Plus, Search, Trash2, X } from 'lucide-react'
 import { bedApi, roomApi } from '../../services/apis'
 import { AddBedModal, AddFloorModal, AddRoomModal, EditRoomModal, floorName, useRefreshRooms } from './RoomMapForms'
 import { toast } from '../../store/toastStore'
@@ -15,14 +15,50 @@ import { PERMISSIONS } from '../../config/permissions'
 import { cx, formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 
-// One colour per bed state. Occupied is quiet grey and vacant glows blue, so free beds stand out.
+// One colour per bed state. Occupied is quiet slate and vacant glows royal blue, so free beds stand out immediately.
 export const BED_STATES = {
-  VACANT: { label: 'Vacant', bar: 'bg-brand', pill: 'bg-brand shadow-[0_0_10px_rgba(65,105,225,.7)]', text: 'text-brand' },
-  VACATING: { label: 'Vacating', bar: 'bg-violet-500', pill: 'bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,.6)]', text: 'text-violet-500' },
-  BOOKED: { label: 'Booked', bar: 'bg-teal-600', pill: 'bg-teal-600', text: 'text-teal-700 dark:text-teal-400' },
-  OCCUPIED: { label: 'Occupied', bar: 'bg-ink-300', pill: 'bg-ink-300', text: 'text-ink-600' },
-  MAINTENANCE: { label: 'Maintenance', bar: 'bg-amber-500', pill: 'bg-amber-500', text: 'text-warning' },
-  INACTIVE: { label: 'Inactive', bar: 'bg-ink-400', pill: 'border border-dashed border-ink-400 bg-transparent', text: 'text-ink-500' },
+  VACANT: {
+    label: 'Vacant',
+    bar: 'bg-brand',
+    pill: 'bg-brand shadow-[0_0_10px_rgba(65,105,225,.55)]',
+    text: 'text-brand',
+    badge: 'bg-brand-soft text-brand border border-brand/25',
+  },
+  VACATING: {
+    label: 'Vacating',
+    bar: 'bg-violet-500',
+    pill: 'bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,.5)]',
+    text: 'text-violet-600 dark:text-violet-400',
+    badge: 'bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/25',
+  },
+  BOOKED: {
+    label: 'Booked',
+    bar: 'bg-teal-600',
+    pill: 'bg-teal-600',
+    text: 'text-teal-700 dark:text-teal-400',
+    badge: 'bg-teal-500/12 text-teal-700 dark:text-teal-300 border border-teal-500/25',
+  },
+  OCCUPIED: {
+    label: 'Occupied',
+    bar: 'bg-ink-300',
+    pill: 'bg-ink-300',
+    text: 'text-ink-600',
+    badge: 'bg-ink-100 text-ink-700 border border-line',
+  },
+  MAINTENANCE: {
+    label: 'Maintenance',
+    bar: 'bg-amber-500',
+    pill: 'bg-amber-500',
+    text: 'text-warning',
+    badge: 'bg-warning-bg text-warning border border-amber-500/25',
+  },
+  INACTIVE: {
+    label: 'Inactive',
+    bar: 'bg-ink-400',
+    pill: 'border border-dashed border-ink-400 bg-transparent',
+    text: 'text-ink-500',
+    badge: 'bg-ink-50 text-ink-500 border border-dashed border-ink-300',
+  },
 }
 const TYPE = { SINGLE: 'Single', DOUBLE: 'Twin', TRIPLE: 'Triple', DORMITORY: 'Dormitory' }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -40,12 +76,12 @@ const roomStatus = (room) => {
 }
 
 const TILE = {
-  VACANT: 'border-brand/60 bg-brand-soft',
-  VACATING: 'border-violet-500/50 bg-violet-500/10',
-  BOOKED: 'border-teal-600/50 bg-teal-600/10',
-  MAINTENANCE: 'border-amber-500/60 bg-amber-500/10',
+  VACANT: 'border-brand/55 bg-brand-soft/80 hover:border-brand',
+  VACATING: 'border-violet-500/45 bg-violet-500/10 hover:border-violet-500',
+  BOOKED: 'border-teal-600/45 bg-teal-600/10 hover:border-teal-600',
+  MAINTENANCE: 'border-amber-500/55 bg-amber-500/10 hover:border-amber-500',
   INACTIVE: 'border-dashed border-ink-300 bg-transparent opacity-70',
-  OCCUPIED: 'border-line bg-card',
+  OCCUPIED: 'border-line bg-card hover:border-ink-300',
 }
 
 // One line saying who or what is on a bed.
@@ -84,7 +120,10 @@ function Tooltip({ tip }) {
 
 function RoomTile({ room, onOpen, onTip }) {
   const status = roomStatus(room)
-  const show = (event) => onTip({ room, rect: event.currentTarget.getBoundingClientRect() })
+  const canHover = typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches
+  const show = (event) => {
+    if (canHover) onTip({ room, rect: event.currentTarget.getBoundingClientRect() })
+  }
   const hide = () => onTip(null)
   const summary = Object.entries(countStates(room.beds)).map(([state, n]) => `${n} ${BED_STATES[state].label.toLowerCase()}`).join(', ')
 
@@ -97,17 +136,37 @@ function RoomTile({ room, onOpen, onTip }) {
       onFocus={show}
       onBlur={hide}
       aria-label={`Room ${room.roomNumber}, ${plural(room.beds.length, 'bed')}: ${summary || 'none'}`}
-      className={cx('flex aspect-square min-w-0 flex-col justify-between rounded-2xl border p-2.5 text-left transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30', TILE[status.tone])}
+      className={cx(
+        'group flex aspect-square min-w-0 flex-col justify-between rounded-2xl border p-2.5 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30',
+        TILE[status.tone]
+      )}
     >
-      <span className="flex items-baseline justify-between gap-1">
-        <span className="truncate font-display text-base font-semibold text-ink-950">{room.roomNumber}</span>
-        <span className="flex shrink-0 items-center gap-1 text-[11px] text-ink-600">{room.missingBeds ? <AlertTriangle size={12} className="text-warning" aria-label="Beds are missing" /> : null}{plural(room.beds.length, 'bed')}</span>
+      <span className="flex items-start justify-between gap-1">
+        <span className="min-w-0">
+          <span className="block truncate font-display text-base font-semibold leading-tight text-ink-950">{room.roomNumber}</span>
+          <span className="block truncate text-[10px] font-medium text-ink-500">{TYPE[room.type] || `${room.beds.length}B`}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 rounded-md bg-ink-50/80 px-1.5 py-0.5 text-[10px] font-semibold text-ink-600">
+          {room.missingBeds ? <AlertTriangle size={11} className="text-warning" aria-label="Beds are missing" /> : null}
+          {room.beds.length}
+        </span>
       </span>
-      <span className="flex flex-wrap justify-center gap-1" aria-hidden="true">
-        {room.beds.slice(0, 10).map((bed) => <span key={bed._id} className={cx('h-5 w-3.5 rounded-[5px]', BED_STATES[bed.state].pill)} />)}
-        {room.beds.length > 10 ? <span className="text-xs text-ink-500">+{room.beds.length - 10}</span> : null}
+      <span className="flex flex-wrap items-center justify-center gap-1.5" aria-hidden="true">
+        {room.beds.slice(0, 8).map((bed) => (
+          <span
+            key={bed._id}
+            className={cx(
+              'relative h-5 w-3.5 rounded-[5px] transition-transform duration-150 group-hover:scale-105',
+              bed.state !== 'INACTIVE' && 'after:absolute after:inset-x-0.5 after:top-0.5 after:h-1 after:rounded-[2px] after:bg-white/35',
+              BED_STATES[bed.state].pill
+            )}
+          />
+        ))}
+        {room.beds.length > 8 ? <span className="text-[11px] font-semibold text-ink-500">+{room.beds.length - 8}</span> : null}
       </span>
-      <span className={cx('truncate text-center text-[11px] font-semibold', BED_STATES[status.tone].text)}>{status.text}</span>
+      <span className={cx('mx-auto max-w-full truncate rounded-full px-2 py-0.5 text-center text-[10.5px] font-semibold leading-tight', BED_STATES[status.tone].badge)}>
+        {status.text}
+      </span>
     </button>
   )
 }
@@ -149,21 +208,47 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit }) {
       ) : null}
       <ul className="grid gap-3">
         {room.beds.map((bed) => (
-          <li key={bed._id} className="grid gap-2 rounded-xl border border-line p-4">
+          <li
+            key={bed._id}
+            className={cx(
+              'relative grid gap-2.5 overflow-hidden rounded-2xl border p-4 pl-5 transition',
+              TILE[bed.state] || 'border-line bg-card'
+            )}
+          >
+            <span className={cx('absolute inset-y-0 left-0 w-1.5', BED_STATES[bed.state].bar)} aria-hidden="true" />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-2 font-semibold text-ink-950"><span className={cx('h-5 w-3.5 rounded-[5px]', BED_STATES[bed.state].pill)} />Bed {bed.bedNumber}</p>
-              <span className={cx('text-sm font-semibold', BED_STATES[bed.state].text)}>{BED_STATES[bed.state].label}</span>
+              <p className="flex items-center gap-2 font-semibold text-ink-950">
+                <span className={cx('h-4 w-3 rounded-[4px]', BED_STATES[bed.state].pill)} />
+                Bed {bed.bedNumber}
+              </p>
+              <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-semibold', BED_STATES[bed.state].badge)}>
+                {BED_STATES[bed.state].label}
+              </span>
             </div>
-            <p className="text-sm text-ink-700">{bedLine(bed)}</p>
-            {bed.resident ? <p className="text-sm text-ink-600">{bed.resident.phone} · since {formatDate(bed.resident.moveInDate)}{bed.monthlyRent != null ? ` · rent ${formatINR(bed.monthlyRent)}` : ''}{bed.pending != null ? (bed.pending ? <strong className="text-danger"> · due {formatINR(bed.pending)}</strong> : ' · nothing due') : ''}</p> : null}
+            <p className="text-sm font-medium text-ink-800">{bedLine(bed)}</p>
+            {bed.resident ? (
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-600 sm:text-sm">
+                {bed.resident.phone ? (
+                  <a href={`tel:${bed.resident.phone}`} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+                    <Phone size={12} aria-hidden="true" />
+                    {bed.resident.phone}
+                  </a>
+                ) : null}
+                <span>· since {formatDate(bed.resident.moveInDate)}</span>
+                {bed.monthlyRent != null ? <span>· rent {formatINR(bed.monthlyRent)}</span> : null}
+                {bed.pending != null ? (
+                  bed.pending ? <strong className="text-danger">· due {formatINR(bed.pending)}</strong> : <span className="text-success">· nothing due</span>
+                ) : null}
+              </p>
+            ) : null}
             {bed.booking && bed.state === 'VACATING' ? <p className="text-sm text-info">Booked by {bed.booking.name} for {formatDate(bed.booking.moveInDate)}</p> : null}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 pt-0.5">
               {bed.resident ? <Link to={`/tenants/${bed.resident._id}`}><Button size="sm" variant="secondary">View resident</Button></Link> : null}
-              {bed.resident && ['OCCUPIED', 'VACATING'].includes(bed.state) && can(user, PERMISSIONS.EDIT_ALLOCATIONS) ? <Button size="sm" variant="secondary" onClick={() => setShifting({ tenant: bed.resident, bedId: bed._id })}>Shift</Button> : null}
+              {bed.resident && ['OCCUPIED', 'VACATING'].includes(bed.state) && can(user, PERMISSIONS.EDIT_ALLOCATIONS) ? <Button size="sm" variant="secondary" onClick={() => setShifting({ tenant: bed.resident, bedId: bed._id })}>Shift bed</Button> : null}
               {bed.booking ? <Link to={`/bookings/${bed.booking._id}`}><Button size="sm" variant="secondary">Open booking</Button></Link> : null}
-              {bed.bookable && can(user, PERMISSIONS.MANAGE_BOOKINGS) ? <Link to={bookLink(bed)}><Button size="sm">{bed.state === 'VACATING' ? 'Book from that date' : 'Book this bed'}</Button></Link> : null}
+              {bed.bookable && can(user, PERMISSIONS.MANAGE_BOOKINGS) ? <Link to={bookLink(bed)}><Button size="sm">{bed.state === 'VACATING' ? 'Book from that date' : 'Book / Move in'}</Button></Link> : null}
               {can(user, PERMISSIONS.EDIT_ROOMS) ? <Link to={`/beds/${bed._id}`}><Button size="sm" variant="ghost">Bed settings</Button></Link> : null}
-              {property.canRemoveRooms && !taken(bed) ? <Button size="sm" variant="ghost" className="text-danger" disabled={dropBed.isPending} onClick={() => { if (window.confirm(`Delete bed ${bed.bedNumber} of room ${room.roomNumber}? This cannot be undone.`)) dropBed.mutate(bed) }}><Trash2 size={14} /> Delete bed</Button> : null}
+              {property.canRemoveRooms && !taken(bed) ? <Button size="sm" variant="ghost" className="text-danger" disabled={dropBed.isPending} onClick={() => { if (window.confirm(`Delete bed ${bed.bedNumber} of room ${room.roomNumber}? This cannot be undone.`)) dropBed.mutate(bed) }}><Trash2 size={14} /> Delete</Button> : null}
             </div>
           </li>
         ))}
@@ -222,22 +307,87 @@ export function RoomMap({ propertyId }) {
   return (
     <div className="grid gap-5">
       {addable.length ? <div className="flex justify-end"><Button onClick={() => setAdding({ type: 'FLOOR' })}><Plus size={16} /> Add floor</Button></div> : null}
-      <Card className="grid gap-3 p-4">
-        <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [&>button]:shrink-0" role="group" aria-label="Show beds by status">
-          <button type="button" aria-pressed={!only} onClick={() => setOnly(null)} className={cx('rounded-full border px-3 py-1.5 text-sm', !only ? 'border-ink-950 font-semibold text-ink-950' : 'border-line text-ink-600')}>All {plural(total, 'bed')}</button>
+      <Card className="grid gap-3.5 p-4">
+        <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:shrink-0" role="group" aria-label="Show beds by status">
+          <button
+            type="button"
+            aria-pressed={!only}
+            onClick={() => setOnly(null)}
+            className={cx(
+              'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm',
+              !only ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-paper/50 text-ink-600 hover:border-ink-300 hover:text-ink-950'
+            )}
+          >
+            All {plural(total, 'bed')}
+          </button>
           {Object.entries(BED_STATES).map(([state, meta]) => (
-            <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? null : state)} className={cx('flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm', only === state ? 'border-ink-950 font-semibold text-ink-950' : 'border-line text-ink-700')}>
-              <span className={cx('h-3.5 w-2.5 rounded-[3px]', meta.pill)} />{meta.label} {counts[state] || 0}
+            <button
+              key={state}
+              type="button"
+              aria-pressed={only === state}
+              onClick={() => setOnly(only === state ? null : state)}
+              className={cx(
+                'flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition sm:text-sm',
+                only === state ? 'border-brand bg-brand-soft font-semibold text-brand shadow-sm' : 'border-line bg-paper/50 text-ink-700 hover:border-ink-300 hover:text-ink-950'
+              )}
+            >
+              <span className={cx('h-3 w-2.5 rounded-[3px]', meta.pill)} />
+              <span>{meta.label}</span>
+              <span className="tabular rounded-full bg-ink-100 px-1.5 py-0.5 text-[11px] font-bold text-ink-700">{counts[state] || 0}</span>
             </button>
           ))}
         </div>
         {allFloors.length > 1 ? (
-          <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [&>button]:shrink-0" role="group" aria-label="Show one floor">
-            <button type="button" aria-pressed={floorOnly === null} onClick={() => setFloorOnly(null)} className={cx('rounded-full border px-3 py-1.5 text-sm', floorOnly === null ? 'border-ink-950 font-semibold text-ink-950' : 'border-line text-ink-600')}>All floors</button>
-            {allFloors.map((f) => <button key={f} type="button" aria-pressed={floorOnly === f} onClick={() => setFloorOnly(floorOnly === f ? null : f)} className={cx('rounded-full border px-3 py-1.5 text-sm', floorOnly === f ? 'border-ink-950 font-semibold text-ink-950' : 'border-line text-ink-600')}>{floorName(f)}</button>)}
+          <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:shrink-0" role="group" aria-label="Show one floor">
+            <button
+              type="button"
+              aria-pressed={floorOnly === null}
+              onClick={() => setFloorOnly(null)}
+              className={cx(
+                'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                floorOnly === null ? 'border-ink-950 bg-ink-950 text-paper' : 'border-line text-ink-600 hover:border-ink-300'
+              )}
+            >
+              All floors
+            </button>
+            {allFloors.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={floorOnly === f}
+                onClick={() => setFloorOnly(floorOnly === f ? null : f)}
+                className={cx(
+                  'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                  floorOnly === f ? 'border-ink-950 bg-ink-950 text-paper' : 'border-line text-ink-600 hover:border-ink-300'
+                )}
+              >
+                {floorName(f)}
+              </button>
+            ))}
           </div>
         ) : null}
-        <div className="max-w-sm"><Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a room number or resident" aria-label="Find a room or resident" /></div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] max-w-sm flex-1">
+            <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" aria-hidden="true" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Find room number or resident…"
+              aria-label="Find a room or resident"
+              className="pl-9"
+            />
+          </div>
+          {filtering ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => { setOnly(null); setFloorOnly(null); setSearch('') }}
+            >
+              <X size={14} /> Clear filters
+            </Button>
+          ) : null}
+        </div>
       </Card>
 
       {properties.map((property) => {

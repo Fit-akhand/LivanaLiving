@@ -26,6 +26,8 @@ export const setupOwner = async (req, res, next) => {
       data: {
         verificationId: result.verificationId,
         expiresIn: result.expiresIn,
+        channel: result.channel,
+        message: result.message,
       },
     })
   } catch (error) {

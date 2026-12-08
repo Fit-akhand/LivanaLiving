@@ -20,8 +20,8 @@ export const errorHandler = (err, req, res, next) => {
   const statusCode = err.statusCode || 500
   const isProduction = process.env.NODE_ENV === 'production'
 
-  if (!isProduction && statusCode === 500) {
-    console.error(err)
+  if (statusCode >= 500) {
+    console.error(`[api:error] ${req.method} ${req.originalUrl}:`, err.cause || err)
   }
 
   const message =

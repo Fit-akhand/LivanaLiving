@@ -3,31 +3,41 @@ import { connectDB } from './config/db.js'
 import { env } from './config/env.js'
 import { startLocalScheduler } from './jobs/dailyJobs.js'
 
-const startServer = async () => {
-  await connectDB()
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
 
-  if (process.env.ENABLE_LOCAL_SCHEDULER === 'true') startLocalScheduler()
+if (isServerless) {
+  // Warm the connection in the background without crashing the serverless worker; `ensureDB` in app.js
+  // awaits completion on each incoming request and returns a clean 503 if the database is unreachable.
+  connectDB().catch((error) => {
+    console.error('Initial serverless MongoDB warm-up failed:', error.message)
+  })
+} else {
+  const startServer = async () => {
+    await connectDB()
 
-  // Express 5 reports a port that cannot be opened here, so success must not be assumed.
-  app.listen(env.port, (error) => {
-    if (error) {
-      console.error(
-        error.code === 'EADDRINUSE'
-          ? `Port ${env.port} is already in use. Another copy of the API is running: stop it, then start this one.`
-          : error.message
+    if (process.env.ENABLE_LOCAL_SCHEDULER === 'true') startLocalScheduler()
+
+    // Express 5 reports a port that cannot be opened here, so success must not be assumed.
+    app.listen(env.port, (error) => {
+      if (error) {
+        console.error(
+          error.code === 'EADDRINUSE'
+            ? `Port ${env.port} is already in use. Another copy of the API is running: stop it, then start this one.`
+            : error.message
+        )
+        process.exit(1)
+      }
+      console.log(
+        `Livana Living API running on port ${env.port}`
       )
-      process.exit(1)
-    }
-    console.log(
-      `Livana Living API running on port ${env.port}`
-    )
+    })
+  }
+
+  startServer().catch((error) => {
+    console.error(error.message)
+    process.exit(1)
   })
 }
-
-startServer().catch((error) => {
-  console.error(error.message)
-  process.exit(1)
-})
 
 // Hosts that run the app as a function (Vercel) look for the app as the default export.
 export default app

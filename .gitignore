@@ -17,3 +17,4 @@ local-demo-logins.txt
 
 # Uploaded files
 backend/src/uploads/
+import-logins.txt

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -9,7 +9,14 @@ import { dashboardApi } from '../../services/apis'
 import { Card, ErrorState, Select, Skeleton } from '../../components/ui'
 import { Delta, Empty, Greeting, IconCircle, Line, Panel, QuickActions, Stat } from '../../components/dashboard/parts'
 import { CollectRent } from '../../components/money/CollectRent'
-import { BedDonut, MoneyChart, MoneyCompare } from '../../components/dashboard/charts'
+import { MoneyCompare } from '../../components/dashboard/chartSummary'
+
+const LazyMoneyChart = lazy(() =>
+  import('../../components/dashboard/charts').then((m) => ({ default: m.MoneyChart }))
+)
+const LazyBedDonut = lazy(() =>
+  import('../../components/dashboard/charts').then((m) => ({ default: m.BedDonut }))
+)
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
@@ -139,15 +146,16 @@ export function DashboardPage() {
 
       {/* A phone's own look: the same figures as one dark card. */}
       {collection || dues || beds ? (
-        <section aria-label="Summary" className="rounded-3xl border border-white/10 bg-gradient-to-br from-navy-800 via-navy-900 to-navy-950 p-5 text-white shadow-[0_14px_36px_rgba(10,18,48,.35)] sm:hidden">
-          <div className="flex items-start justify-between gap-3">
+        <section aria-label="Summary" className="relative overflow-hidden rounded-3xl border border-[#d9bc6a]/25 bg-gradient-to-br from-[#22346f] via-navy-900 to-navy-950 p-5 text-white shadow-[0_16px_40px_rgba(10,18,48,.38)] sm:hidden">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[#6088ff]/20 blur-2xl" aria-hidden="true" />
+          <div className="relative flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65">{collection ? `Collection · ${monthLabel(period.month)}` : `${name} at a glance`}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#d7defa]/80">{collection ? `Collection · ${monthLabel(period.month)}` : `${name} at a glance`}</p>
               <p className="mt-1 font-display text-4xl font-semibold tabular text-white">{collection ? formatINR(collection.total) : beds ? `${beds.occupancy}%` : formatINR(dues?.total || 0)}</p>
             </div>
-            {may(PERMISSIONS.COLLECT_RENT) ? <button type="button" onClick={() => setCollecting(true)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-navy-900 transition active:scale-95"><Plus size={16} aria-hidden="true" /> Collect</button> : null}
+            {may(PERMISSIONS.COLLECT_RENT) ? <button type="button" onClick={() => setCollecting(true)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-navy-900 shadow-[0_4px_14px_rgba(0,0,0,.22)] transition active:scale-95"><Plus size={16} aria-hidden="true" /> Collect</button> : null}
           </div>
-          <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+          <dl className="relative mt-4 grid grid-cols-3 gap-2 border-t border-white/12 pt-3">
             {[
               dues && ['Pending dues', formatINR(dues.total)],
               net ? [`Net income`, formatINR(net.total)] : collection ? ['Today', formatINR(collection.today)] : null,
@@ -184,12 +192,16 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {withMoney ? (
           <Panel title={`Money in and out · ${monthLabel(period.month)}`} className="xl:col-span-6">
-            <MoneyChart series={data.series} />
+            <Suspense fallback={<Skeleton className="h-56 rounded-xl sm:h-64" />}>
+              <LazyMoneyChart series={data.series} />
+            </Suspense>
           </Panel>
         ) : null}
         {beds ? (
           <Panel title="Occupancy" to="/rooms" linkLabel="Rooms & beds" className={withMoney ? 'xl:col-span-3' : 'xl:col-span-5'}>
-            <BedDonut beds={beds} />
+            <Suspense fallback={<Skeleton className="h-40 rounded-xl" />}>
+              <LazyBedDonut beds={beds} />
+            </Suspense>
           </Panel>
         ) : null}
         {collection && expenses ? (
@@ -244,7 +256,7 @@ export function DashboardPage() {
                 </thead>
                 <tbody>
                   {data.properties.map((p) => (
-                    <tr key={p._id} className="border-b border-line">
+                    <tr key={p._id} className="border-b border-line transition-colors hover:bg-ink-50/70">
                       <td className="py-2.5 pr-3"><Link to={`/properties/${p._id}`} className="block min-w-[130px] font-semibold text-ink-950 hover:text-brand">{p.name}</Link><span className="text-xs text-ink-600">{p.city}</span></td>
                       {beds ? <td className="py-2.5 pr-3">{p.beds != null ? <div className="w-24"><span className="tabular text-sm font-semibold">{Math.round(p.occupancy)}%</span> <span className="text-xs text-ink-500">{p.occupied}/{p.beds}</span><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-100" aria-hidden="true"><div className="h-full rounded-full bg-success" style={{ width: `${p.occupancy}%` }} /></div></div> : '—'}</td> : null}
                       {collection ? <td className="tabular py-2.5 pr-3 text-right">{p.collection != null ? formatINR(p.collection) : '—'}</td> : null}
@@ -270,8 +282,8 @@ export function DashboardPage() {
       ) : null}
 
       {data.announcement ? (
-        <Link to="/announcements">
-          <Card className="flex flex-wrap items-center gap-x-4 gap-y-1 border-brand/30 bg-brand-soft p-4">
+        <Link to="/announcements" className="block">
+          <Card className="flex flex-wrap items-center gap-x-4 gap-y-1 border-brand/30 bg-brand-soft p-4 transition hover:border-brand/55 hover:shadow-md">
             <Megaphone size={20} className="text-brand" aria-hidden="true" />
             <span className="text-sm font-bold text-ink-950">Latest announcement</span>
             <span className="min-w-0 flex-1 basis-60 truncate text-sm text-ink-700">{data.announcement.title}: {data.announcement.message}</span>

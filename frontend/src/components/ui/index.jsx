@@ -381,33 +381,48 @@ export function EmptyState({
   title,
   description,
   action,
+  icon: Icon,
 }) {
   return (
-    <Card className="flex flex-col items-center px-6 py-16 text-center">
-      <div className="relative mb-5 grid h-12 w-12 place-items-center rounded-2xl border border-line bg-ink-50 text-ink-400 shadow-[0_1px_2px_rgba(18,26,47,.03)]">
+    <Card className="relative flex flex-col items-center overflow-hidden px-6 py-12 text-center sm:py-16">
+      <div className="pointer-events-none absolute -top-16 h-36 w-36 rounded-full bg-brand/10 blur-3xl" aria-hidden="true" />
+      <div className="relative mb-4 grid h-13 w-13 place-items-center rounded-2xl border border-brand/20 bg-brand-soft/70 text-brand shadow-[0_4px_14px_rgba(58,98,216,.10)]">
+        {Icon ? (
+          <Icon size={22} strokeWidth={1.85} aria-hidden="true" />
+        ) : (
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <path d="M8 9h8M8 13h5" />
+          </svg>
+        )}
         <span
           aria-hidden="true"
-          className="h-2 w-2 rounded-full bg-ink-300"
-        />
-
-        <span
-          aria-hidden="true"
-          className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-brand/70"
+          className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold ring-2 ring-[var(--color-card)]"
         />
       </div>
 
-      <p className="font-display text-2xl font-semibold tracking-[-0.025em] text-ink-950">
+      <p className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-950 sm:text-2xl">
         {title}
       </p>
 
       {description ? (
-        <p className="mt-2 max-w-md text-sm leading-6 text-ink-600">
+        <p className="mt-1.5 max-w-md text-sm leading-6 text-ink-600">
           {description}
         </p>
       ) : null}
 
       {action ? (
-        <div className="mt-6">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
           {action}
         </div>
       ) : null}

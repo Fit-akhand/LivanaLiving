@@ -48,15 +48,15 @@ export function DataTable({
   return (
     <>
       {/* Desktop */}
-      <div className="hidden overflow-hidden rounded-xl border border-line/80 bg-card shadow-[0_1px_2px_rgba(18,26,47,.03)] md:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-line bg-card shadow-[var(--ll-shadow)] md:block">
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
-            <thead className="bg-ink-50/70">
+            <thead className="bg-ink-50/75">
               <tr>
                 {safeColumns.map((col) => (
                   <th
                     key={col.key}
-                    className="whitespace-nowrap border-b border-line px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400"
+                    className="whitespace-nowrap border-b border-line px-4 py-3.5 text-[10.5px] font-bold uppercase tracking-[0.13em] text-ink-500"
                   >
                     {col.header}
                   </th>
@@ -67,51 +67,39 @@ export function DataTable({
             <tbody>
               {safeRows.map((row) => {
                 const id = row._id || row.id
-
-                const cells = safeColumns.map((col) => (
-                  <td
-                    key={col.key}
-                    className="px-4 py-3.5 align-middle text-ink-800"
-                  >
-                    {col.render
-                      ? col.render(row)
-                      : row[col.key]}
-                  </td>
-                ))
+                const href = rowTo ? rowTo(row) : null
 
                 const className = cx(
                   'border-b border-line/70 last:border-b-0',
                   'transition-colors duration-150',
-                  'hover:bg-ink-50/60',
-                  onRowClick && 'cursor-pointer'
+                  'hover:bg-ink-50/65',
+                  (onRowClick || href) && 'cursor-pointer'
                 )
 
-                if (rowTo) {
+                if (href) {
                   return (
                     <tr key={id} className={className}>
-                      <td
-                        colSpan={safeColumns.length}
-                        className="p-0"
-                      >
-                        <Link
-                          to={rowTo(row)}
-                          className="grid focus-visible:bg-ink-50"
-                          style={{
-                            gridTemplateColumns: `repeat(${safeColumns.length}, minmax(0, 1fr))`,
-                          }}
-                        >
-                          {safeColumns.map((col) => (
-                            <span
-                              key={col.key}
-                              className="px-4 py-3.5"
+                      {safeColumns.map((col, colIndex) => {
+                        const cellValue = col.render ? col.render(row) : row[col.key]
+                        if (!col.header) {
+                          return (
+                            <td key={col.key} className="px-4 py-3.5 align-middle text-ink-800">
+                              {cellValue}
+                            </td>
+                          )
+                        }
+                        return (
+                          <td key={col.key} className="p-0 align-middle text-ink-800">
+                            <Link
+                              to={href}
+                              tabIndex={colIndex === 0 ? 0 : -1}
+                              className="block px-4 py-3.5 focus-visible:bg-brand-soft/40 focus-visible:outline-none"
                             >
-                              {col.render
-                                ? col.render(row)
-                                : row[col.key]}
-                            </span>
-                          ))}
-                        </Link>
-                      </td>
+                              {cellValue}
+                            </Link>
+                          </td>
+                        )
+                      })}
                     </tr>
                   )
                 }
@@ -122,7 +110,14 @@ export function DataTable({
                     className={className}
                     onClick={() => onRowClick?.(row)}
                   >
-                    {cells}
+                    {safeColumns.map((col) => (
+                      <td
+                        key={col.key}
+                        className="px-4 py-3.5 align-middle text-ink-800"
+                      >
+                        {col.render ? col.render(row) : row[col.key]}
+                      </td>
+                    ))}
                   </tr>
                 )
               })}
@@ -131,47 +126,93 @@ export function DataTable({
         </div>
       </div>
 
-      {/* Mobile: two tiers. The first column is the title with a chevron; the rest are small labelled facts in two
-          columns, and a column without a heading (buttons) goes along the bottom. */}
+      {/* Mobile: stacked cards. Primary column + promoted status badge at the top, structured 2-col fact grid in the
+          middle, and action buttons cleanly separated along the bottom. */}
       <div className="grid gap-3 md:hidden">
         {safeRows.map((row) => {
           const id = row._id || row.id
           const [primary, ...rest] = safeColumns
-          const facts = rest.filter((col) => col.header).slice(0, 6)
+          const isStatusCol = (col) =>
+            col.key === 'status' || String(col.header || '').trim().toLowerCase() === 'status'
+          const statusCol = rest.find(isStatusCol)
+          const facts = rest.filter((col) => col.header && col !== statusCol).slice(0, 6)
           const actions = rest.filter((col) => !col.header)
           const value = (col) => (col.render ? col.render(row) : row[col.key])
-          const opens = Boolean(rowTo || onRowClick)
+          const href = rowTo ? rowTo(row) : null
+          const opens = Boolean(href || onRowClick)
 
-          const content = (
-            <div
-              className={cx(
-                'rounded-2xl border border-line/80 bg-card p-4',
-                'shadow-[var(--ll-shadow)]',
-                'transition-all duration-200',
-                opens && 'active:scale-[0.99] hover:border-ink-200'
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 break-words text-[15px] font-semibold text-ink-950">{primary ? value(primary) : null}</div>
-                {opens ? <ChevronRight size={18} className="mt-0.5 shrink-0 text-ink-400" aria-hidden="true" /> : null}
+          const mainBody = (
+            <>
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-ink-950">
+                  {primary ? value(primary) : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {statusCol ? <span className="shrink-0">{value(statusCol)}</span> : null}
+                  {opens ? <ChevronRight size={17} className="mt-0.5 shrink-0 text-ink-400" aria-hidden="true" /> : null}
+                </div>
               </div>
               {facts.length ? (
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line/70 pt-3">
+                <dl className="mt-3 grid grid-cols-2 gap-x-3.5 gap-y-2.5 rounded-xl bg-ink-50/60 p-3">
                   {facts.map((col) => (
                     <div key={col.key} className="min-w-0">
                       <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-500">{col.header}</dt>
-                      <dd className="mt-0.5 break-words text-sm font-medium tabular text-ink-900">{value(col)}</dd>
+                      <dd className="mt-0.5 break-words text-[13px] font-medium tabular text-ink-900">{value(col)}</dd>
                     </div>
                   ))}
                 </dl>
               ) : null}
-              {actions.length ? <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">{actions.map((col) => <span key={col.key}>{value(col)}</span>)}</div> : null}
-            </div>
+            </>
           )
 
-          if (rowTo) return <Link key={id} to={rowTo(row)}>{content}</Link>
-          if (onRowClick) return <button key={id} type="button" className="w-full text-left" onClick={() => onRowClick(row)}>{content}</button>
-          return <div key={id}>{content}</div>
+          const cardClass = cx(
+            'rounded-2xl border border-line bg-card p-4',
+            'shadow-[var(--ll-shadow)]',
+            'transition-all duration-200',
+            opens && 'hover:border-brand/35 active:scale-[0.99]'
+          )
+
+          if (href && actions.length) {
+            return (
+              <div key={id} className={cardClass}>
+                <Link to={href} className="block">{mainBody}</Link>
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
+                  {actions.map((col) => <span key={col.key}>{value(col)}</span>)}
+                </div>
+              </div>
+            )
+          }
+
+          if (href) {
+            return (
+              <Link key={id} to={href} className={cx('block', cardClass)}>
+                {mainBody}
+              </Link>
+            )
+          }
+
+          if (onRowClick && !actions.length) {
+            return (
+              <button key={id} type="button" className={cx('w-full text-left', cardClass)} onClick={() => onRowClick(row)}>
+                {mainBody}
+              </button>
+            )
+          }
+
+          return (
+            <div key={id} className={cardClass}>
+              {onRowClick ? (
+                <button type="button" className="w-full text-left" onClick={() => onRowClick(row)}>
+                  {mainBody}
+                </button>
+              ) : mainBody}
+              {actions.length ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
+                  {actions.map((col) => <span key={col.key}>{value(col)}</span>)}
+                </div>
+              ) : null}
+            </div>
+          )
         })}
       </div>
     </>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { pricingApi, propertyApi } from '../../services/apis'
@@ -244,7 +245,13 @@ export function PricingPage() {
       <PageHeader title="Prices & facilities" description="Price per bed per month, security deposit and what is included. Only the owner can change these." />
       {properties.isLoading ? <TableSkeleton rows={4} /> : null}
       {properties.isError ? <ErrorState message={properties.error.message} onRetry={properties.refetch} /> : null}
-      {properties.data && !list.length ? <EmptyState title="Add a property first" /> : null}
+      {properties.data && !list.length ? (
+        <EmptyState
+          title="Add a property first"
+          description="Create your first property and rooms before setting monthly prices and facilities."
+          action={<Link to="/properties/new"><Button><Plus size={16} /> Add property</Button></Link>}
+        />
+      ) : null}
       {propertyId ? (
         <div className="grid gap-4">
           <Field label="Property" htmlFor="price-property">

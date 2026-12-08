@@ -256,10 +256,12 @@ export const setupBusinessOwner = async ({
     ),
   })
 
+  let otpResult
   try {
-    await createOtp({
+    otpResult = await createOtp({
       identifier: otpIdentifier,
       purpose: 'SETUP_OWNER',
+      email,
     })
   } catch (error) {
     await SetupVerification.deleteOne({
@@ -269,9 +271,17 @@ export const setupBusinessOwner = async ({
     throw error
   }
 
+  const deliveryMessage =
+    otpResult?.channel === 'SMS'
+      ? 'Verification code sent via SMS.'
+      : otpResult?.channel === 'EMAIL'
+        ? 'Verification code sent to your email.'
+        : 'Verification code generated. Check server logs if SMS/email is not configured.'
+
   return {
     verificationId: setupVerification._id,
-    message: 'OTP sent successfully.',
+    message: deliveryMessage,
+    channel: otpResult?.channel || 'CONSOLE',
     expiresIn: 300,
   }
 }

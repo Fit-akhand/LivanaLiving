@@ -30,20 +30,35 @@ export const sendOnChannel = async ({ channel, to, subject, body, template = nul
   }
 }
 
-// One-time passwords. The identifier is an e-mail address or a phone number.
-export const sendOtpMessage = async (identifier, otp, expiresInMinutes) => {
+// One-time passwords. The identifier is an e-mail address or a phone number. When SMS is not configured
+// and a fallback `email` is supplied (e.g. during owner setup), it delivers the code via e-mail automatically.
+export const sendOtpMessage = async (identifier, otp, expiresInMinutes, { email } = {}) => {
   const body = `Your Livana Living verification code is ${otp}. It expires in ${expiresInMinutes} minutes. Do not share it with anyone.`
   const isEmail = String(identifier).includes('@')
-  const result = await sendOnChannel(
+  let channel = isEmail ? 'EMAIL' : 'SMS'
+  let result = await sendOnChannel(
     isEmail
       ? { channel: 'EMAIL', to: identifier, subject: 'Your verification code', body }
       : { channel: 'SMS', to: identifier, body }
   )
 
+  if (result.status !== 'SENT' && !isEmail && email && String(email).includes('@')) {
+    const emailResult = await sendOnChannel({
+      channel: 'EMAIL',
+      to: email,
+      subject: 'Your Livana Living verification code',
+      body,
+    })
+    if (emailResult.status === 'SENT') {
+      result = emailResult
+      channel = 'EMAIL'
+    }
+  }
+
   // Development fallback, or a deliberately unconfigured deployment: show the code in the server log.
   if (result.status !== 'SENT' && process.env.OTP_REQUIRE_PROVIDER !== 'true') {
     console.log(`[otp] ${identifier}: ${otp} (expires in ${expiresInMinutes} min) - delivery: ${result.status}${result.error ? ` (${result.error})` : ''}`)
-    return { ...result, status: 'CONSOLE' }
+    return { ...result, status: 'CONSOLE', channel: 'CONSOLE' }
   }
 
   if (result.status !== 'SENT') {
@@ -52,7 +67,7 @@ export const sendOtpMessage = async (identifier, otp, expiresInMinutes) => {
     throw error
   }
 
-  return result
+  return { ...result, channel }
 }
 
 // Password reset links. Sent by e-mail only. Without a working e-mail provider the link is written to the

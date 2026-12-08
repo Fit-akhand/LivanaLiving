@@ -1,6 +1,8 @@
 import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
+import mongoose from 'mongoose'
+import { ensureDB } from './config/db.js'
 
 import authRoutes from './routes/authRoutes.js'
 import propertyRoutes from './routes/propertyRoutes.js'
@@ -103,6 +105,22 @@ app.use(sanitizeBody)
 app.use(cookieParser())
 
 // --------------------------------------------------
+// HEALTH (responds even while DB is warming up)
+// --------------------------------------------------
+
+app.get('/api/health', (_req, res) => {
+  const ready = mongoose.connection.readyState === 1
+  res.status(200).json({
+    success: true,
+    message: 'Livana Living API is running',
+    database: ready ? 'connected' : 'connecting',
+  })
+})
+
+// Guarantee MongoDB connection before executing any database-backed route (essential for Vercel cold starts).
+app.use('/api', ensureDB)
+
+// --------------------------------------------------
 // AUTH
 // --------------------------------------------------
 
@@ -110,18 +128,6 @@ app.use(
   '/api/auth',
   authRoutes
 )
-
-// --------------------------------------------------
-// HEALTH
-// --------------------------------------------------
-
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    message:
-      'Livana Living API is running',
-  })
-})
 
 // --------------------------------------------------
 // PROPERTY

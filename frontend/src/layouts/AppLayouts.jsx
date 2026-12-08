@@ -46,7 +46,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { useAuthStore } from '../store/authStore'
@@ -71,6 +71,10 @@ import { can } from '../config/authz'
 import { PERMISSIONS } from '../config/permissions'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { todayIndia } from '../utils/dates'
+
+const LazyCollectRent = lazy(() =>
+  import('../components/money/CollectRent').then((m) => ({ default: m.CollectRent }))
+)
 
 /* =========================================================
    BRAND
@@ -367,74 +371,170 @@ function SupportCard() {
    BOTTOM BAR (phones)
 ========================================================= */
 
-// Frosted bar at the bottom of a phone. The page you are on sits in a soft pill. Owners, managers and staff get a
-// "+" in the middle for the things done every day.
-function BottomBar({ items, onMore, onQuick }) {
-  const cell = 'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold'
-  const link = ({ to, label, Icon }) => (
-    <NavLink key={to} to={to} end={to === '/tenant' || to === '/dashboard'} className={({ isActive }) => `${cell} ${isActive ? 'text-brand' : 'text-ink-600'}`}>
-      {({ isActive }) => (
-        <>
-          <span className={`grid h-7 w-12 place-items-center rounded-full transition ${isActive ? 'bg-brand-soft' : ''}`}><Icon size={21} aria-hidden="true" /></span>
-          {label}
-        </>
-      )}
-    </NavLink>
-  )
+// Frosted bar at the bottom of a phone. The page you are on sits in a soft pill with a top indicator bar.
+// Owners, managers and staff get a "+" in the middle for the things done every day.
+function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
+  const cell = 'relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors'
+  const link = ({ to, label, Icon }) => {
+    const count = asNumber(counts[to])
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        end={to === '/tenant' || to === '/dashboard'}
+        className={({ isActive }) => `${cell} ${isActive ? 'text-brand' : 'text-ink-500 hover:text-ink-900'}`}
+      >
+        {({ isActive }) => (
+          <>
+            {isActive ? (
+              <span className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-brand" aria-hidden="true" />
+            ) : null}
+            <span className={`relative grid h-7 w-12 place-items-center rounded-full transition-all duration-200 ${isActive ? 'bg-brand-soft text-brand' : ''}`}>
+              <Icon size={20} strokeWidth={isActive ? 2.2 : 1.85} aria-hidden="true" />
+              {count > 0 ? (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[var(--color-card)]">
+                  {count > 9 ? '9+' : count}
+                </span>
+              ) : null}
+            </span>
+            <span className="leading-none">{label}</span>
+          </>
+        )}
+      </NavLink>
+    )
+  }
   const left = onQuick ? items.slice(0, 2) : items
   const right = onQuick ? items.slice(2, 3) : []
   return (
-    <nav aria-label="Quick menu" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-card/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+    <nav
+      aria-label="Quick menu"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line/85 bg-card/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_26px_-12px_rgba(15,23,42,.18)] backdrop-blur-2xl lg:hidden"
+    >
       {left.map(link)}
       {onQuick ? (
         <div className="flex flex-1 items-center justify-center">
-          <button type="button" onClick={onQuick} aria-label="Quick actions" className="-mt-5 grid h-14 w-14 place-items-center rounded-full bg-brand text-white shadow-[0_8px_22px_rgba(58,98,216,.4)] ring-4 ring-[var(--color-paper)] transition active:scale-95">
-            <Plus size={26} strokeWidth={2.2} aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onQuick}
+            aria-label="Quick actions"
+            className="-mt-5 grid h-13 w-13 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_8px_22px_rgba(58,98,216,.42)] ring-4 ring-[var(--color-paper)] transition duration-150 hover:brightness-105 active:scale-95"
+          >
+            <Plus size={25} strokeWidth={2.3} aria-hidden="true" />
           </button>
         </div>
       ) : null}
       {right.map(link)}
-      <button type="button" onClick={onMore} className={`${cell} text-ink-600`}>
-        <span className="grid h-7 w-12 place-items-center rounded-full"><Menu size={21} aria-hidden="true" /></span>
-        <span className="text-[11px] font-semibold">Menu</span>
+      <button
+        type="button"
+        onClick={onMore}
+        aria-expanded={menuOpen}
+        className={`${cell} ${menuOpen ? 'text-brand' : 'text-ink-500 hover:text-ink-900'}`}
+      >
+        <span className={`grid h-7 w-12 place-items-center rounded-full transition ${menuOpen ? 'bg-brand-soft text-brand' : ''}`}>
+          <Menu size={20} strokeWidth={1.85} aria-hidden="true" />
+        </span>
+        <span className="leading-none">More</span>
       </button>
     </nav>
   )
 }
 
 // What the "+" offers, among the things this person may do.
-function QuickSheet({ open, onClose, user }) {
+function QuickSheet({ open, onClose, onCollect, user }) {
   if (!open) return null
   const all = [
-    { to: '/expenses/new', label: 'Add expense', Icon: IndianRupee, tone: 'bg-orange-500/15 text-orange-600', ok: can(user, PERMISSIONS.ADD_EXPENSES) },
-    { to: can(user, PERMISSIONS.VIEW_DUES) ? '/rent' : '/payments', label: 'Rent & dues', Icon: CreditCard, tone: 'bg-brand-soft text-brand', ok: can(user, PERMISSIONS.VIEW_DUES) || can(user, PERMISSIONS.VIEW_PAYMENTS) },
-    { to: '/bookings/new', label: 'New booking', Icon: CalendarDays, tone: 'bg-emerald-500/15 text-emerald-600', ok: can(user, PERMISSIONS.MANAGE_BOOKINGS) },
-    { to: '/rooms', label: 'Room map', Icon: BedDouble, tone: 'bg-violet-500/15 text-violet-600', ok: can(user, PERMISSIONS.VIEW_ROOMS) },
+    {
+      key: 'collect',
+      onClick: () => { onClose(); onCollect?.() },
+      label: 'Collect rent',
+      hint: 'Cash or UPI receipt',
+      Icon: IndianRupee,
+      tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+      ok: can(user, PERMISSIONS.COLLECT_RENT),
+    },
+    {
+      key: 'booking',
+      to: '/bookings/new',
+      label: 'New booking',
+      hint: 'Hold or book a bed',
+      Icon: CalendarDays,
+      tone: 'bg-brand-soft text-brand',
+      ok: can(user, PERMISSIONS.MANAGE_BOOKINGS),
+    },
+    {
+      key: 'expense',
+      to: '/expenses/new',
+      label: 'Add expense',
+      hint: 'Record property spend',
+      Icon: Receipt,
+      tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+      ok: can(user, PERMISSIONS.ADD_EXPENSES),
+    },
+    {
+      key: 'dues',
+      to: can(user, PERMISSIONS.VIEW_DUES) ? '/rent' : '/payments',
+      label: 'Rent & dues',
+      hint: 'Check pending bills',
+      Icon: CreditCard,
+      tone: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
+      ok: can(user, PERMISSIONS.VIEW_DUES) || can(user, PERMISSIONS.VIEW_PAYMENTS),
+    },
+    {
+      key: 'rooms',
+      to: '/rooms',
+      label: 'Room map',
+      hint: 'Vacant & occupied beds',
+      Icon: BedDouble,
+      tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
+      ok: can(user, PERMISSIONS.VIEW_ROOMS),
+    },
+    {
+      key: 'enquiries',
+      to: '/enquiries',
+      label: 'Enquiries',
+      hint: 'Follow up leads',
+      Icon: PhoneCall,
+      tone: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
+      ok: can(user, PERMISSIONS.MANAGE_BOOKINGS),
+    },
   ].filter((item) => item.ok)
   return (
     <Modal open title="Quick actions" onClose={onClose}>
       {all.length ? (
         <ul className="grid grid-cols-2 gap-3">
-          {all.map(({ to, label, Icon, tone }) => (
-            <li key={to}>
-              <Link to={to} onClick={onClose} className="flex h-full min-h-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-line p-3 text-center transition active:scale-[0.98] hover:border-brand">
-                <span className={`grid h-11 w-11 place-items-center rounded-full ${tone}`}><Icon size={22} aria-hidden="true" /></span>
-                <span className="text-sm font-semibold text-ink-950">{label}</span>
-              </Link>
-            </li>
-          ))}
+          {all.map(({ key, to, onClick, label, hint, Icon, tone }) => {
+            const tile = (
+              <>
+                <span className={`grid h-11 w-11 place-items-center rounded-2xl ${tone}`}>
+                  <Icon size={21} aria-hidden="true" />
+                </span>
+                <span className="mt-0.5 text-sm font-semibold text-ink-950">{label}</span>
+                {hint ? <span className="text-[11px] leading-tight text-ink-500">{hint}</span> : null}
+              </>
+            )
+            const cls = 'flex h-full min-h-[108px] w-full flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-paper/40 p-3 text-center transition active:scale-[0.98] hover:border-brand/50 hover:bg-brand-soft/30'
+            return (
+              <li key={key}>
+                {onClick ? (
+                  <button type="button" onClick={onClick} className={cls}>{tile}</button>
+                ) : (
+                  <Link to={to} onClick={onClose} className={cls}>{tile}</Link>
+                )}
+              </li>
+            )
+          })}
         </ul>
       ) : <p className="text-sm text-ink-600">There is nothing to add from here for your role.</p>}
     </Modal>
   )
 }
 
-// The four places used most, among those this person may open.
+// The everyday places used most on mobile, among those this person may open.
 const STAFF_TABS = [
   { to: '/dashboard', label: 'Home', Icon: LayoutDashboard },
-  { to: '/bookings', label: 'Bookings', Icon: CalendarDays },
-  { to: '/tenants', label: 'Tenants', Icon: Users },
   { to: '/rooms', label: 'Rooms', Icon: BedDouble },
+  { to: '/tenants', label: 'Residents', Icon: Users },
+  { to: '/bookings', label: 'Bookings', Icon: CalendarDays },
   { to: '/payments', label: 'Payments', Icon: CreditCard },
   { to: '/complaints', label: 'Issues', Icon: MessageSquareWarning },
 ]
@@ -586,6 +686,7 @@ export function DashboardLayout() {
 
   const [open, setOpen] = useState(false)
   const [quick, setQuick] = useState(false)
+  const [collecting, setCollecting] = useState(false)
 
   const currentPropertyId = usePropertyStore(
     (s) => s.currentPropertyId
@@ -789,6 +890,14 @@ export function DashboardLayout() {
                 count={unreadQuery.data}
               />
 
+              <Link
+                to="/profile"
+                aria-label="Open profile"
+                className="rounded-full ring-2 ring-transparent transition hover:ring-brand/30 sm:hidden"
+              >
+                <UserAvatar user={user} />
+              </Link>
+
               <div className="hidden h-8 w-px bg-line sm:block" />
 
               <Link
@@ -852,8 +961,19 @@ export function DashboardLayout() {
         </main>
       </div>
 
-      <BottomBar items={STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)} onMore={() => setOpen(true)} onQuick={() => setQuick(true)} />
-      <QuickSheet open={quick} onClose={() => setQuick(false)} user={user} />
+      <BottomBar
+        items={STAFF_TABS.filter((tab) => groups.some((g) => g.items.some((item) => item.to === tab.to))).slice(0, 3)}
+        counts={counts}
+        menuOpen={open}
+        onMore={() => setOpen(true)}
+        onQuick={() => setQuick(true)}
+      />
+      <QuickSheet open={quick} onClose={() => setQuick(false)} onCollect={() => setCollecting(true)} user={user} />
+      {collecting ? (
+        <Suspense fallback={null}>
+          <LazyCollectRent open={collecting} onClose={() => setCollecting(false)} />
+        </Suspense>
+      ) : null}
     </div>
   )
 }
@@ -957,6 +1077,9 @@ export function TenantLayout() {
             <div className="ml-auto flex items-center gap-3">
               <ThemeToggle />
               <NotificationButton to="/tenant/notifications" count={unreadQuery.data} />
+              <Link to="/tenant/profile" aria-label="Open profile" className="rounded-full ring-2 ring-transparent transition hover:ring-brand/30 sm:hidden">
+                <UserAvatar user={user} />
+              </Link>
               <div className="hidden h-8 w-px bg-line sm:block" />
               <Link to="/tenant/profile" className="hidden items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-ink-50 sm:flex">
                 <UserAvatar user={user} />
@@ -977,7 +1100,7 @@ export function TenantLayout() {
         </main>
       </div>
 
-      <BottomBar items={TENANT_TABS} onMore={() => setOpen(true)} />
+      <BottomBar items={TENANT_TABS} menuOpen={open} onMore={() => setOpen(true)} />
     </div>
   )
 }
@@ -988,49 +1111,68 @@ export function TenantLayout() {
 
 export function AuthLayout() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#2f50c0] via-[#1e3a8a] to-[#0d1a45] lg:grid lg:grid-cols-[1.05fr_1fr] lg:bg-none">
-      {/* Brand panel: deep royal blue with fine gold rings that echo the logo. */}
-      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#3354c4] via-[#1e3a8a] to-[#0d1a45] lg:flex lg:flex-col lg:items-center lg:justify-center lg:p-12 xl:p-16">
+    <div className="min-h-screen bg-gradient-to-b from-[#2f50c0] via-[#1e3a8a] to-[#0a1438] lg:grid lg:grid-cols-[1.05fr_1fr] lg:bg-none">
+      {/* Brand panel (desktop): deep royal blue with fine gold rings and architectural depth. */}
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#3354c4] via-[#1e3a8a] to-[#0a1438] lg:flex lg:flex-col lg:items-center lg:justify-between lg:px-12 lg:py-12 xl:px-16">
         <div className="pointer-events-none absolute -right-48 -top-48 h-[560px] w-[560px] rounded-full border border-[#d9bc6a]/25" aria-hidden="true" />
         <div className="pointer-events-none absolute -right-36 -top-60 h-[560px] w-[560px] rounded-full border border-[#d9bc6a]/15" aria-hidden="true" />
         <div className="pointer-events-none absolute -bottom-64 -left-52 h-[640px] w-[640px] rounded-full border border-[#d9bc6a]/20" aria-hidden="true" />
         <div className="pointer-events-none absolute -bottom-52 -left-64 h-[640px] w-[640px] rounded-full border border-white/10" aria-hidden="true" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#6088ff]/15 blur-3xl" aria-hidden="true" />
+
+        <div className="relative z-10 flex w-full items-center justify-between text-xs font-semibold uppercase tracking-[0.2em] text-[#d7defa]/80">
+          <span>{BRAND.name}</span>
+          <span className="rounded-full border border-[#d9bc6a]/35 bg-white/5 px-3 py-1 text-[10px] tracking-[0.18em] text-[#e7cf86]">
+            Property OS
+          </span>
+        </div>
 
         <div className="relative z-10 flex max-w-lg flex-col items-center text-center">
-          <div className="settle grid h-60 w-60 place-items-center rounded-full bg-white p-3 shadow-[0_30px_70px_-20px_rgba(0,0,0,.55)] xl:h-72 xl:w-72">
+          <div className="settle grid h-56 w-56 place-items-center rounded-full bg-white p-3 shadow-[0_30px_70px_-20px_rgba(0,0,0,.55)] ring-4 ring-[#d9bc6a]/30 xl:h-68 xl:w-68">
             <FullLogo onPaper className="h-full w-full" />
           </div>
-          <h2 className="settle settle-2 mt-10 text-4xl font-semibold leading-tight text-white xl:text-5xl">{BRAND.tagline}</h2>
+          <h2 className="settle settle-2 mt-10 font-display text-4xl font-semibold leading-tight text-white xl:text-5xl">{BRAND.tagline}</h2>
           <div className="settle settle-2 mt-6 flex items-center gap-3" aria-hidden="true">
             <span className="h-px w-14 bg-[#d9bc6a]" />
             <span className="h-1.5 w-1.5 rotate-45 bg-[#d9bc6a]" />
             <span className="h-px w-14 bg-[#d9bc6a]" />
           </div>
-          <p className="settle settle-3 mt-6 text-base leading-7 text-[#d7defa]">{BRAND.audience}</p>
+          <p className="settle settle-3 mt-6 max-w-md text-base leading-7 text-[#d7defa]">{BRAND.audience}</p>
         </div>
 
-        <p className="absolute bottom-8 z-10 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c3ccf0]">{BRAND.company}</p>
+        <p className="relative z-10 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c3ccf0]/85">{BRAND.company}</p>
       </section>
 
-      {/* Sign-in forms */}
-      {/* On a phone: the brand on deep blue at the top, and the form as a sheet that rises over it. */}
-      <header className="relative px-6 pb-14 pt-[max(2.25rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
-        <ThemeToggle className="absolute right-4 top-[max(0.75rem,env(safe-area-inset-top))]" />
-        <div className="settle mx-auto grid h-28 w-28 place-items-center rounded-full bg-white p-2 shadow-[0_20px_44px_-14px_rgba(0,0,0,.6)]">
-          <FullLogo onPaper className="h-full w-full" />
+      {/* Mobile top brand header: deep royal blue with subtle gold ring & ambient glow */}
+      <header className="relative overflow-hidden px-6 pb-14 pt-[max(2.25rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
+        <div className="pointer-events-none absolute -right-28 -top-28 h-64 w-64 rounded-full border border-[#d9bc6a]/20" aria-hidden="true" />
+        <div className="pointer-events-none absolute -left-24 bottom-0 h-52 w-52 rounded-full border border-white/10" aria-hidden="true" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#6088ff]/20 blur-3xl" aria-hidden="true" />
+
+        <ThemeToggle className="absolute right-4 top-[max(0.85rem,env(safe-area-inset-top))] z-10" />
+
+        <div className="relative z-10">
+          <div className="settle mx-auto grid h-24 w-24 place-items-center rounded-full bg-white p-2 shadow-[0_20px_44px_-14px_rgba(0,0,0,.6)] ring-2 ring-[#d9bc6a]/45">
+            <FullLogo onPaper className="h-full w-full" />
+          </div>
+          <p className="settle settle-2 mt-4 font-display text-2xl font-semibold leading-tight">{BRAND.tagline}</p>
+          <div className="mt-3 flex items-center justify-center gap-3" aria-hidden="true">
+            <span className="h-px w-10 bg-[#d9bc6a]" />
+            <span className="h-1.5 w-1.5 rotate-45 bg-[#d9bc6a]" />
+            <span className="h-px w-10 bg-[#d9bc6a]" />
+          </div>
+          <p className="mx-auto mt-3 max-w-[300px] text-sm text-[#d7defa]">{BRAND.audience}</p>
         </div>
-        <p className="settle settle-2 mt-5 font-display text-2xl font-semibold leading-tight">{BRAND.tagline}</p>
-        <div className="mt-3 flex items-center justify-center gap-3" aria-hidden="true"><span className="h-px w-10 bg-[#d9bc6a]" /><span className="h-1.5 w-1.5 rotate-45 bg-[#d9bc6a]" /><span className="h-px w-10 bg-[#d9bc6a]" /></div>
-        <p className="mx-auto mt-3 max-w-[300px] text-sm text-[#d7defa]">{BRAND.audience}</p>
       </header>
 
-      <section className="relative -mt-7 flex min-h-[62vh] items-start justify-center rounded-t-[32px] bg-paper px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-9 shadow-[0_-18px_40px_-20px_rgba(0,0,0,.45)] sm:px-8 lg:mt-0 lg:min-h-screen lg:items-center lg:rounded-none lg:bg-transparent lg:px-12 lg:py-10 lg:shadow-none">
-        <div className="relative w-full max-w-[430px]">
-          <ThemeToggle className="absolute -top-12 right-0 hidden lg:block" />
+      {/* Sign-in & onboarding forms: rising sheet on mobile, centered pane on desktop */}
+      <section className="relative z-10 -mt-7 flex min-h-[62vh] items-start justify-center rounded-t-[32px] bg-paper px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-8 shadow-[0_-18px_40px_-20px_rgba(0,0,0,.45)] sm:px-8 lg:mt-0 lg:min-h-screen lg:items-center lg:rounded-none lg:bg-paper lg:px-12 lg:py-12 lg:shadow-none">
+        <ThemeToggle className="absolute right-6 top-6 hidden lg:grid" />
+        <div className="relative w-full max-w-[430px] lg:max-w-[440px]">
           <div className="settle settle-2">
             <Outlet />
           </div>
-          <InstallTip className="mt-5 lg:hidden" />
+          <InstallTip className="mt-4 lg:hidden" />
         </div>
       </section>
     </div>

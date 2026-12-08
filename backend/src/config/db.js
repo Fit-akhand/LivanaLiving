@@ -3,7 +3,8 @@ import { env } from './env.js'
 import { healTenantUserIndex } from './migrations.js'
 
 export const connectDB = async () => {
-  if (!env.mongodbUri) {
+  const uri = process.env.MONGODB_URI || env.mongodbUri
+  if (!uri) {
     throw new Error('Missing required environment variable: MONGODB_URI')
   }
 
@@ -17,7 +18,9 @@ export const connectDB = async () => {
   }
 
   try {
-    const connection = await mongoose.connect(env.mongodbUri)
+    const connection = await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 8000,
+    })
 
     console.log(`MongoDB connected: ${connection.connection.host}`)
 
@@ -31,5 +34,18 @@ export const connectDB = async () => {
   } catch (error) {
     console.error('MongoDB connection failed:', error.message)
     throw error
+  }
+}
+
+export const ensureDB = async (_req, _res, next) => {
+  if (mongoose.connection.readyState === 1) return next()
+  try {
+    await connectDB()
+    return next()
+  } catch (error) {
+    const unavailable = new Error('Database connection unavailable. Please check MONGODB_URI and network access.')
+    unavailable.statusCode = 503
+    unavailable.cause = error
+    return next(unavailable)
   }
 }

@@ -83,27 +83,33 @@ export function LoginPage() {
   }
 
   return (
-    <Card className="p-6 sm:p-9">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-strong">Sign in</p>
-      <h1 className="mt-2 font-display text-3xl text-ink-950">Welcome back</h1>
-      <p className="mt-1 text-sm text-ink-600">Use your email or phone and password.</p>
-      <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
+    <Card className="p-6 sm:p-8">
+      <div className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-strong">
+        Sign in
+      </div>
+      <h1 className="mt-3 font-display text-3xl text-ink-950">Welcome back</h1>
+      <p className="mt-1.5 text-sm text-ink-600">Use your email or phone and password to continue.</p>
+      <form className="mt-7 grid gap-4" onSubmit={onSubmit}>
         <Field label="Email or phone" htmlFor="identifier" required error={errors.identifier}>
-          <Input id="identifier" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
+          <Input id="identifier" placeholder="you@example.com or 10-digit mobile" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
         </Field>
         <PasswordField id="password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
-        <p className="text-xs text-ink-600">You stay signed in while you use the app. After 2 days without opening it, you sign in again.</p>
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        <p className="text-xs leading-relaxed text-ink-500">You stay signed in while you use the app. After 2 days without opening it, you sign in again.</p>
+        {error ? (
+          <div className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger">
+            {error}
+          </div>
+        ) : null}
         <Button type="submit" loading={loading} className="w-full" size="lg">
           Continue
         </Button>
       </form>
-      <div className="mt-6 flex justify-between text-sm text-ink-600">
-        <Link to="/forgot-password" className="underline-offset-4 hover:underline">
-          Forgot password
+      <div className="mt-6 flex items-center justify-between text-sm text-ink-600">
+        <Link to="/forgot-password" className="font-medium underline-offset-4 transition hover:text-brand hover:underline">
+          Forgot password?
         </Link>
-        <Link to="/setup-owner" className="underline-offset-4 hover:underline">
-          First-time setup
+        <Link to="/setup-owner" className="font-medium text-brand underline-offset-4 transition hover:underline">
+          First-time setup →
         </Link>
       </div>
 
@@ -158,7 +164,7 @@ export function SetupOwnerPage() {
       const payload = await authApi.setupOwner(form)
       const verificationId = payload?.verificationId || payload
       sessionStorage.setItem('livana_verification_id', verificationId)
-      toast.success('OTP sent. Check the backend console in development.')
+      toast.success(payload?.message || 'Verification code sent.')
       navigate('/verify-owner')
     } catch (err) {
       setErrors(fieldErrors(err))
@@ -168,31 +174,55 @@ export function SetupOwnerPage() {
     }
   }
 
+  const strength = form.password ? passwordStrength(form.password) : null
+
   return (
-    <Card className="p-8">
-      <p className="text-xs uppercase tracking-[0.2em] text-brand">Onboarding</p>
-      <h1 className="mt-2 font-display text-3xl text-ink-950">Set up the business owner</h1>
-      <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
-        <Field label="Full name" required error={errors.name}>
-          <Input value={form.name} onChange={(e) => set('name', e.target.value)} />
-        </Field>
-        <Field label="Phone" required error={errors.phone}>
-          <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} />
-        </Field>
+    <Card className="p-6 sm:p-8">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
+          Onboarding
+        </span>
+        <span className="text-xs font-medium text-ink-400">Step 1 of 2</span>
+      </div>
+      <h1 className="mt-3 font-display text-3xl text-ink-950">Set up the business owner</h1>
+      <p className="mt-1.5 text-sm text-ink-600">Create the primary owner account for your properties.</p>
+      <form className="mt-6 grid gap-4" onSubmit={onSubmit}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Full name" required error={errors.name}>
+            <Input placeholder="e.g. Aarav Sharma" value={form.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" />
+          </Field>
+          <Field label="Phone" required error={errors.phone}>
+            <Input placeholder="10-digit mobile" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} autoComplete="tel" />
+          </Field>
+        </div>
         <Field label="Email" required error={errors.email}>
-          <Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+          <Input type="email" placeholder="owner@company.com" value={form.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" />
         </Field>
-        <PasswordField id="setup-password" value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} autoComplete="new-password" />
+        <div>
+          <PasswordField id="setup-password" value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} autoComplete="new-password" />
+          {strength ? (
+            <p className="mt-1.5 text-xs text-ink-500">
+              Password strength: <span className="font-semibold text-ink-800">{strength.label || strength}</span>
+            </p>
+          ) : null}
+        </div>
         <Field label="Organization name" required error={errors.organizationName}>
-          <Input value={form.organizationName} onChange={(e) => set('organizationName', e.target.value)} />
+          <Input placeholder="e.g. Livana Living Pvt Ltd" value={form.organizationName} onChange={(e) => set('organizationName', e.target.value)} autoComplete="organization" />
         </Field>
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading} className="w-full">
+        {error ? (
+          <div className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger">
+            {error}
+          </div>
+        ) : null}
+        <Button type="submit" loading={loading} className="w-full" size="lg">
           Send verification code
         </Button>
       </form>
-      <p className="mt-6 text-sm text-ink-600">
-        Already have an account? <Link to="/login">Sign in</Link>
+      <p className="mt-6 text-center text-sm text-ink-600">
+        Already have an account?{' '}
+        <Link to="/login" className="font-semibold text-brand underline-offset-4 hover:underline">
+          Sign in
+        </Link>
       </p>
     </Card>
   )
@@ -233,18 +263,35 @@ export function VerifyOwnerPage() {
   }
 
   return (
-    <Card className="p-8">
-      <h1 className="font-display text-3xl text-ink-950">Verify your number</h1>
-      <p className="mt-2 text-sm text-ink-600">Enter the 6-digit OTP. In development it is printed in the backend terminal.</p>
-      <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
+    <Card className="p-6 sm:p-8">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
+          Verification
+        </span>
+        <span className="text-xs font-medium text-ink-400">Step 2 of 2</span>
+      </div>
+      <h1 className="mt-3 font-display text-3xl text-ink-950">Verify your number</h1>
+      <p className="mt-1.5 text-sm text-ink-600">Enter the 6-digit OTP. When SMS is not configured, check the server logs.</p>
+      <form className="mt-6 grid gap-4" onSubmit={onSubmit}>
         <Field label="Verification ID" required>
           <Input value={verificationId} onChange={(e) => setVerificationId(e.target.value)} />
         </Field>
         <Field label="OTP" required>
-          <Input inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} />
+          <Input
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="••••••"
+            className="text-center text-lg font-semibold tracking-[0.35em]"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value)}
+          />
         </Field>
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <Button type="submit" loading={loading} disabled={otp.length !== 6}>
+        {error ? (
+          <div className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger">
+            {error}
+          </div>
+        ) : null}
+        <Button type="submit" loading={loading} disabled={otp.length !== 6} className="w-full" size="lg">
           Verify and create account
         </Button>
       </form>
