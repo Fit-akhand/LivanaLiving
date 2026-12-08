@@ -1,0 +1,10 @@
+{
+  "appId": "com.livanaliving.app",
+  "appName": "Livana Living",
+  "webDir": "dist",
+  "backgroundColor": "#f7f8fc",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "CapacitorCookies": { "enabled": true }
+  }
+}

@@ -1,0 +1,19 @@
+node_modules
+dist
+# Copied from node_modules before each build
+frontend/public/ocr/
+
+# Secrets and local settings
+.env
+.env.local
+.env.*.local
+.vercel
+local-demo-logins.txt
+
+# Local tool settings and logs
+.claude/
+*.log
+.DS_Store
+
+# Uploaded files
+backend/src/uploads/
