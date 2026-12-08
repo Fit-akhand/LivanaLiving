@@ -92,19 +92,19 @@ export function LoginPage() {
 
   return (
     <AuthSurface>
-      <div className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-strong">
+      <div className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-gold-strong sm:px-3 sm:py-1 sm:text-[11px]">
         Sign in
       </div>
-      <h1 className="mt-3 font-display text-3xl text-ink-950">Welcome back</h1>
-      <p className="mt-1.5 text-sm text-ink-600">Use your email or phone and password to continue.</p>
-      <form className="mt-7 grid gap-4" onSubmit={onSubmit}>
+      <h1 className="mt-2 font-display text-2xl text-ink-950 sm:mt-3 sm:text-3xl">Welcome back</h1>
+      <p className="mt-1 text-[13px] text-ink-600 sm:mt-1.5 sm:text-sm">Use your email or phone and password to continue.</p>
+      <form className="mt-4 grid gap-3 sm:mt-7 sm:gap-4" onSubmit={onSubmit}>
         <Field label="Email or phone" htmlFor="identifier" required error={errors.identifier}>
           <Input id="identifier" placeholder="you@example.com or 10-digit mobile" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
         </Field>
         <PasswordField id="password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
-        <p className="text-xs leading-relaxed text-ink-500">You stay signed in while you use the app. After 2 days without opening it, you sign in again.</p>
+        <p className="text-[11.5px] leading-snug text-ink-500 sm:text-xs">Stays signed in while active (re-auth after 2 idle days).</p>
         {error ? (
-          <div className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger">
+          <div className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2 text-sm text-danger">
             {error}
           </div>
         ) : null}
@@ -112,7 +112,7 @@ export function LoginPage() {
           Continue
         </Button>
       </form>
-      <div className="mt-6 flex items-center justify-between text-sm text-ink-600">
+      <div className="mt-4 flex items-center justify-between text-sm text-ink-600 sm:mt-6">
         <Link to="/forgot-password" className="font-medium underline-offset-4 transition hover:text-brand hover:underline">
           Forgot password?
         </Link>
@@ -187,15 +187,15 @@ export function SetupOwnerPage() {
   return (
     <AuthSurface>
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
+        <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand sm:px-3 sm:py-1 sm:text-[11px]">
           Onboarding
         </span>
         <span className="text-xs font-medium text-ink-400">Step 1 of 2</span>
       </div>
-      <h1 className="mt-3 font-display text-3xl text-ink-950">Set up the business owner</h1>
-      <p className="mt-1.5 text-sm text-ink-600">Create the primary owner account for your properties.</p>
-      <form className="mt-6 grid gap-4" onSubmit={onSubmit}>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <h1 className="mt-2 font-display text-2xl text-ink-950 sm:mt-3 sm:text-3xl">Set up the business owner</h1>
+      <p className="mt-1 text-[13px] text-ink-600 sm:mt-1.5 sm:text-sm">Create the primary owner account for your properties.</p>
+      <form className="mt-4 grid gap-2.5 sm:mt-6 sm:gap-4" onSubmit={onSubmit}>
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
           <Field label="Full name" required error={errors.name}>
             <Input placeholder="e.g. Aarav Sharma" value={form.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" />
           </Field>
@@ -226,7 +226,7 @@ export function SetupOwnerPage() {
           Send verification code
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-ink-600">
+      <p className="mt-4 text-center text-sm text-ink-600 sm:mt-6">
         Already have an account?{' '}
         <Link to="/login" className="font-semibold text-brand underline-offset-4 hover:underline">
           Sign in

@@ -32,16 +32,16 @@ export function InstallTip({ className = '' }) {
   }
 
   return (
-    <div className={`flex items-start gap-3 rounded-2xl border border-line bg-card p-3.5 text-sm shadow-[var(--ll-shadow)] ${className}`} role="note">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true">{iphone ? <Share size={18} /> : <Download size={18} />}</span>
+    <div className={`flex items-center gap-2.5 rounded-2xl border border-line bg-card px-3 py-2.5 text-xs shadow-[var(--ll-shadow)] sm:items-start sm:gap-3 sm:p-3.5 sm:text-sm ${className}`} role="note">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand sm:h-9 sm:w-9" aria-hidden="true">{iphone ? <Share size={16} /> : <Download size={16} />}</span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink-950">Keep Livana Living on your phone</p>
-        <p className="mt-0.5 text-ink-600">
-          {iphone ? 'Tap the Share button, then “Add to Home Screen”. It opens like an app.' : prompt ? 'Add it to your home screen. It opens like an app.' : 'Open the browser menu (⋮), then “Install app” or “Add to Home screen”.'}
+        <p className="mt-0.5 leading-snug text-ink-600">
+          {iphone ? 'Tap Share → “Add to Home Screen” to open like an app.' : prompt ? 'Add to your home screen to open full screen.' : 'Open menu (⋮) → “Install app” or “Add to Home screen”.'}
         </p>
-        {prompt ? <Button size="sm" className="mt-2" onClick={install}>Add to home screen</Button> : null}
+        {prompt ? <Button size="sm" className="mt-1.5" onClick={install}>Add to home screen</Button> : null}
       </div>
-      <button type="button" onClick={close} aria-label="Hide this tip" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-ink-50 hover:text-ink-950"><X size={16} /></button>
+      <button type="button" onClick={close} aria-label="Hide this tip" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-ink-50 hover:text-ink-950"><X size={15} /></button>
     </div>
   )
 }
