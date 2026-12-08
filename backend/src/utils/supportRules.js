@@ -20,6 +20,7 @@ const PROTECTED = [
   [/^\/api\/(payroll|gateway)\b/, 'pay salaries or take payments'],
   [/^\/api\/(managers|staff)\b/, 'add or change managers and staff'],
   [/^\/api\/support\/access\b/, 'change maintenance access'],
+  [/^\/api\/auth\/me\b/, 'change profile or sign-in details'],
   [/^\/api\/documents\/[^/]+\/(countersign|sign-in-person|cancel)/, 'sign or cancel agreements'],
   [/^\/api\/tenants\/[^/]+\/agreement(\/renew)?\/?$/, 'make agreements'],
   [/^\/api\/tenants\/[^/]+\/extension\b/, 'answer extension requests'],

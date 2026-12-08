@@ -1026,15 +1026,21 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     assert.equal((await call('manager', 'PUT', path, { category: 'OTHER', otherType: 'Repairs' })).status, 200)
   })
 
-  it('lets everyone change their own name and picture, never their phone or role', async () => {
+  it('lets everyone change their own name, email, phone and picture, never their role', async () => {
     const Stored = (await import('../src/models/StoredFile.js')).default
     assert.equal((await call('nobody', 'PATCH', '/auth/me', { name: 'Nobody' })).status, 401)
-    for (const bad of [{ name: 'A' }, { name: 'X', phone: '9999999999' }, { name: 'Valid Name', role: 'BUSINESS_OWNER' }, { name: 'Valid Name', email: 'x@y.test' }, {}]) assert.equal((await call('owner', 'PATCH', '/auth/me', bad)).status, 400, JSON.stringify(bad))
+    for (const bad of [{ name: 'A' }, { name: 'X', phone: '9999999999' }, { name: 'Valid Name', role: 'BUSINESS_OWNER' }, { phone: '123' }, { email: 'not-an-email' }, {}]) {
+      assert.equal((await call('owner', 'PATCH', '/auth/me', bad)).status, 400, JSON.stringify(bad))
+    }
     const before = await M.User.findOne({ role: 'BUSINESS_OWNER' })
-    assert.equal((await call('owner', 'PATCH', '/auth/me', { name: 'Owner Renamed' })).status, 200)
+    const residentBefore = await M.User.findOne({ role: 'TENANT', email: 'resident@livana-e2e.test' })
+    // Cannot take another user's email or mobile number.
+    assert.equal((await call('owner', 'PATCH', '/auth/me', { email: residentBefore.email })).status, 409)
+    assert.equal((await call('owner', 'PATCH', '/auth/me', { phone: residentBefore.phone })).status, 409)
+    assert.equal((await call('owner', 'PATCH', '/auth/me', { name: 'Owner Renamed', email: 'owner-new@livana-e2e.test', phone: '9888877776' })).status, 200)
     const after = await M.User.findOne({ role: 'BUSINESS_OWNER' })
-    assert.deepEqual([after.name, after.phone, after.email, after.role], ['Owner Renamed', before.phone, before.email, before.role])
-    await call('owner', 'PATCH', '/auth/me', { name: before.name })
+    assert.deepEqual([after.name, after.phone, after.email, after.role], ['Owner Renamed', '9888877776', 'owner-new@livana-e2e.test', before.role])
+    await call('owner', 'PATCH', '/auth/me', { name: before.name, email: before.email, phone: before.phone })
 
     const photo = (as, body = PNG) => send_(as, '/auth/me/photo', body)
     for (const as of ['owner', 'manager', 'staff']) {
@@ -1051,10 +1057,11 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     }
     assert.equal((await fileOf('nobody', '/auth/me/photo')).status, 401)
 
-    // A resident: the name follows onto the resident record, and the picture is kept on both.
-    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Asha Renamed' })).status, 200)
-    assert.equal((await M.Tenant.findById(ids.tenant)).name, 'Asha Renamed')
-    await call('resident', 'PATCH', '/auth/me', { name: 'Asha Test' })
+    // A resident: name, email and phone follow onto the resident record, and the picture is kept on both.
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Asha Renamed', email: 'asha-new@livana-e2e.test', phone: '9777766665' })).status, 200)
+    const syncedTenant = await M.Tenant.findById(ids.tenant)
+    assert.deepEqual([syncedTenant.name, syncedTenant.email, syncedTenant.phone], ['Asha Renamed', 'asha-new@livana-e2e.test', '9777766665'])
+    await call('resident', 'PATCH', '/auth/me', { name: 'Asha Test', email: residentBefore.email, phone: residentBefore.phone })
     const stored = await Stored.countDocuments()
     assert.equal((await photo('resident')).status, 201)
     const both = [(await M.User.findOne({ role: 'TENANT', email: 'resident@livana-e2e.test' }).select('+profilePicture')).profilePicture, (await M.Tenant.findById(ids.tenant).select('+profilePicture')).profilePicture]

@@ -60,7 +60,7 @@ import {
   dashboardApi,
   residentApi,
 } from '../services/apis'
-import { initials, nameOf } from '../utils/format'
+import { initials } from '../utils/format'
 import { useMyPicture } from '../components/profile/useMyPicture'
 import { ContactsModal } from '../components/tenant/ContactsModal'
 import { asArray, asNumber } from '../utils/collections'
@@ -784,11 +784,6 @@ export function DashboardLayout() {
       to: '/' + array.slice(0, index + 1).join('/'),
     }))
 
-  const selectedProperty = properties.find(
-    (property) =>
-      (property._id || property.id) === currentPropertyId
-  )
-
   return (
     <div className="min-h-screen bg-transparent">
       {/* Desktop sidebar */}
@@ -883,39 +878,12 @@ export function DashboardLayout() {
             {/* Search */}
             <GlobalSearch />
 
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
               <ThemeToggle />
               <NotificationButton
                 to="/notifications"
                 count={unreadQuery.data}
               />
-
-              <Link
-                to="/profile"
-                aria-label="Open profile"
-                className="rounded-full ring-2 ring-transparent transition hover:ring-brand/30 sm:hidden"
-              >
-                <UserAvatar user={user} />
-              </Link>
-
-              <div className="hidden h-8 w-px bg-line sm:block" />
-
-              <Link
-                to="/profile"
-                className="hidden items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-ink-50 sm:flex"
-              >
-                <UserAvatar user={user} />
-
-                <div className="max-w-[190px] text-left">
-                  <p className="truncate text-sm font-semibold text-ink-950">
-                    {user?.name}
-                  </p>
-
-                  <p className="truncate text-xs text-ink-500">
-                    {selectedProperty ? nameOf(selectedProperty) : String(user?.role || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
-                  </p>
-                </div>
-              </Link>
             </div>
           </div>
         </header>
@@ -1074,20 +1042,9 @@ export function TenantLayout() {
               <Link to="/tenant" className="min-w-0 lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
             </div>
 
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
               <ThemeToggle />
               <NotificationButton to="/tenant/notifications" count={unreadQuery.data} />
-              <Link to="/tenant/profile" aria-label="Open profile" className="rounded-full ring-2 ring-transparent transition hover:ring-brand/30 sm:hidden">
-                <UserAvatar user={user} />
-              </Link>
-              <div className="hidden h-8 w-px bg-line sm:block" />
-              <Link to="/tenant/profile" className="hidden items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-ink-50 sm:flex">
-                <UserAvatar user={user} />
-                <div className="max-w-[190px] text-left">
-                  <p className="truncate text-sm font-semibold text-ink-950">{user?.name}</p>
-                  <p className="text-xs text-ink-500">Resident</p>
-                </div>
-              </Link>
             </div>
           </div>
         </header>

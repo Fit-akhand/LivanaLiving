@@ -11,12 +11,22 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
       if (e.key === 'Escape') onClose?.()
     }
 
+    const html = document.documentElement
+    const body = document.body
+    const prevHtmlOverflow = html.style.overflow
+    const prevBodyOverflow = body.style.overflow
+    const prevOverscroll = html.style.overscrollBehavior
+
     window.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
+    html.style.overflow = 'hidden'
+    html.style.overscrollBehavior = 'none'
+    body.style.overflow = 'hidden'
 
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
+      html.style.overflow = prevHtmlOverflow
+      html.style.overscrollBehavior = prevOverscroll
+      body.style.overflow = prevBodyOverflow
     }
   }, [open, onClose])
 
@@ -25,28 +35,32 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
   // Drawn on the page body: inside a glass card the dialog would be boxed into the card.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center overscroll-none sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
     >
       <button
-        className="absolute inset-0 bg-navy-950/45 backdrop-blur-[2px] transition-opacity"
+        type="button"
+        className="absolute inset-0 touch-none bg-navy-950/50 backdrop-blur-[2px] transition-opacity"
         aria-label="Close dialog"
         onClick={onClose}
       />
 
       <div
         className={cx(
-          'sheet-up relative z-10 max-h-[90vh] w-full overflow-y-auto pb-[env(safe-area-inset-bottom)]',
-          'border border-line bg-paper/85 glass-strong',
-          'rounded-t-[20px] shadow-[0_20px_60px_rgba(11,16,32,0.18)]',
-          'sm:rounded-[22px]',
+          'sheet-up relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]',
+          'border border-line bg-paper glass-strong',
+          'rounded-t-[24px] shadow-[0_20px_60px_rgba(11,16,32,0.24)]',
+          'sm:max-h-[90vh] sm:rounded-[22px]',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'
         )}
       >
-        {/* The drag handle that tells a phone user this is a sheet. */}
-        <div className="sticky top-0 z-20 flex justify-center bg-paper/70 pt-2 backdrop-blur sm:hidden" aria-hidden="true"><span className="h-1.5 w-10 rounded-full bg-ink-300" /></div>
-        <div className="sticky top-3.5 z-10 flex items-start justify-between gap-4 border-b border-line bg-paper/70 px-6 py-5 backdrop-blur sm:top-0">
+        {/* The drag handle that tells a phone user this is a fixed bottom sheet. */}
+        <div className="flex shrink-0 touch-none justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1.5 w-10 rounded-full bg-ink-300" />
+        </div>
+
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-6 py-4 sm:py-5">
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-ink-950">
               {title}
@@ -63,11 +77,11 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
           </button>
         </div>
 
-        <div className="px-6 py-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 sm:py-6">
           {children}
 
           {footer ? (
-            <div className="mt-7 flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
+            <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:mt-7 sm:flex-row sm:justify-end sm:pt-5">
               {footer}
             </div>
           ) : null}

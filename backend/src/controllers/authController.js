@@ -11,7 +11,7 @@ import {
 import { endSession, renewSession, startSession } from '../services/sessionService.js'
 import { clearAuthCookies, clearViewCookie, setAuthCookies } from '../utils/authCookies.js'
 import { logSupport } from '../services/supportService.js'
-import { findPhoto, photoInfo, removePhoto, savePhoto, updateMyName } from '../services/userPhotoService.js'
+import { findPhoto, photoInfo, removePhoto, savePhoto, updateMyProfile } from '../services/userPhotoService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { loginBlockedUntil, recordLoginFailure, clearLoginFailures } from '../services/loginGuard.js'
 import { describeWait, secondsUntil, tooManyRequests } from '../middlewares/rateLimit.js'
@@ -122,7 +122,7 @@ export const getMe = async (req, res, next) => {
 // Name only: phone, e-mail and role are never changed here.
 export const updateMe = async (req, res, next) => {
   try {
-    res.status(200).json({ success: true, message: 'Profile saved.', data: { user: await updateMyName(req.user, req.body.name) } })
+    res.status(200).json({ success: true, message: 'Profile saved.', data: { user: await updateMyProfile(req.user, req.body) } })
   } catch (error) {
     next(error)
   }

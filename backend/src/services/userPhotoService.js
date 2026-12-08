@@ -59,11 +59,80 @@ export const removePhoto = async (user) => {
   return { updatedAt: null }
 }
 
-// Only the name can be changed. A resident's name is kept the same on their resident record.
-export const updateMyName = async (user, name) => {
-  const clean = String(name || '').trim().replace(/\s+/g, ' ')
-  if (clean.length < 2 || clean.length > 100) throw createError('Enter your name (2 to 100 letters).', 400)
-  const doc = await User.findByIdAndUpdate(user._id, { $set: { name: clean } }, { returnDocument: 'after' })
-  if (doc.role === 'TENANT') await Tenant.updateMany({ user: doc._id }, { $set: { name: clean } })
-  return { id: doc._id, name: doc.name, phone: doc.phone, email: doc.email, role: doc.role }
+// Update own profile details (name, email, mobile number). Role and organization are never changed here.
+// A resident's details are synced onto their linked Tenant record so directory and sign-in stay consistent.
+export const updateMyProfile = async (user, { name, phone, email } = {}) => {
+  const currentDoc = await User.findById(user._id)
+  if (!currentDoc) throw createError('Account not found.', 404)
+
+  const setFields = {}
+  const unsetFields = {}
+  const tenantSet = {}
+  const tenantUnset = {}
+
+  if (name !== undefined) {
+    const cleanName = String(name || '').trim().replace(/\s+/g, ' ')
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      throw createError('Enter your name (2 to 100 letters).', 400)
+    }
+    setFields.name = cleanName
+    tenantSet.name = cleanName
+  }
+
+  if (phone !== undefined) {
+    const cleanPhone = String(phone || '').trim().replace(/[\s-]/g, '')
+    if (!/^\+?[0-9]{10,15}$/.test(cleanPhone)) {
+      throw createError('Enter a valid 10 to 15 digit mobile number.', 400)
+    }
+    if (cleanPhone !== currentDoc.phone) {
+      const taken = await User.findOne({ phone: cleanPhone, _id: { $ne: currentDoc._id } }).select('_id')
+      if (taken) throw createError('An account with this mobile number already exists.', 409)
+      setFields.phone = cleanPhone
+      tenantSet.phone = cleanPhone
+    }
+  }
+
+  if (email !== undefined) {
+    const cleanEmail = String(email || '').trim().toLowerCase()
+    if (!cleanEmail) {
+      if (currentDoc.role === 'BUSINESS_OWNER') {
+        throw createError('The business owner account must keep an email address.', 400)
+      }
+      unsetFields.email = 1
+      tenantUnset.email = 1
+    } else {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw createError('Enter a valid email address.', 400)
+      }
+      if (cleanEmail !== (currentDoc.email || '')) {
+        const taken = await User.findOne({ email: cleanEmail, _id: { $ne: currentDoc._id } }).select('_id')
+        if (taken) throw createError('An account with this email address already exists.', 409)
+        setFields.email = cleanEmail
+        tenantSet.email = cleanEmail
+      }
+    }
+  }
+
+  const updateOp = {
+    ...(Object.keys(setFields).length ? { $set: setFields } : {}),
+    ...(Object.keys(unsetFields).length ? { $unset: unsetFields } : {}),
+  }
+
+  const doc = Object.keys(updateOp).length
+    ? await User.findByIdAndUpdate(currentDoc._id, updateOp, { returnDocument: 'after' })
+    : currentDoc
+
+  if (doc.role === 'TENANT') {
+    const tenantOp = {
+      ...(Object.keys(tenantSet).length ? { $set: tenantSet } : {}),
+      ...(Object.keys(tenantUnset).length ? { $unset: tenantUnset } : {}),
+    }
+    if (Object.keys(tenantOp).length) {
+      await Tenant.updateMany({ user: doc._id }, tenantOp)
+    }
+  }
+
+  return { id: doc._id, name: doc.name, phone: doc.phone, email: doc.email || null, role: doc.role }
 }
+
+export const updateMyName = async (user, name) => updateMyProfile(user, { name })

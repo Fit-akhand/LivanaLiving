@@ -102,8 +102,29 @@ router.post(
 
 router.get('/me', protect, getMe)
 
-// Any signed-in person: change their name and their own picture. Never phone, e-mail or role.
-router.patch('/me', protect, validate(z.object({ name: z.string().trim().min(2, 'Enter your name.').max(100, 'The name is too long.') }).strict()), updateMe)
+const updateMeSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter your name.').max(100, 'The name is too long.').optional(),
+    phone: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(/[\s-]/g, ''))
+      .refine((v) => /^\+?[0-9]{10,15}$/.test(v), 'Enter a valid 10 to 15 digit mobile number.')
+      .optional(),
+    email: z
+      .union([
+        z.string().trim().email('Enter a valid email address.').transform((v) => v.toLowerCase()),
+        z.literal(''),
+      ])
+      .optional(),
+  })
+  .strict()
+  .refine((data) => data.name !== undefined || data.phone !== undefined || data.email !== undefined, {
+    message: 'Provide at least one profile field to update.',
+  })
+
+// Any signed-in person: change their own name, email, mobile number and picture. Never their role.
+router.patch('/me', protect, validate(updateMeSchema), updateMe)
 router.get('/me/photo/info', protect, myPhotoInfo)
 router.get('/me/photo', protect, myPhotoFile)
 router.post('/me/photo', protect, photoLimit, kycUpload, saveMyPhoto)
