@@ -24,10 +24,17 @@ function PasswordField({ id, value, onChange, error, label = 'Password', autoCom
   return (
     <Field label={label} htmlFor={id} required error={error}>
       <div className="relative">
-        <Input id={id} type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} />
+        <Input
+          id={id}
+          type={show ? 'text' : 'password'}
+          value={value}
+          onChange={onChange}
+          autoComplete={autoComplete}
+          className="h-11 rounded-2xl border-ink-200/80 bg-white/90 pr-10 shadow-[0_2px_10px_rgba(15,23,42,0.04)] backdrop-blur-sm dark:border-white/12 dark:bg-navy-900/75"
+        />
         <button
           type="button"
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400"
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 transition hover:text-ink-700"
           onClick={() => setShow((s) => !s)}
           aria-label={show ? 'Hide password' : 'Show password'}
         >
@@ -92,14 +99,22 @@ export function LoginPage() {
 
   return (
     <AuthSurface>
-      <div className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-gold-strong sm:px-3 sm:py-1 sm:text-[11px]">
+      <div className="flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.22em] text-gold-strong sm:text-[11px]">
+        <span className="h-[1.5px] w-5 rounded-full bg-gold" aria-hidden="true" />
         Sign in
       </div>
-      <h1 className="mt-2 font-display text-2xl text-ink-950 sm:mt-3 sm:text-3xl">Welcome back</h1>
-      <p className="mt-1 text-[13px] text-ink-600 sm:mt-1.5 sm:text-sm">Use your email or phone and password to continue.</p>
-      <form className="mt-4 grid gap-3 sm:mt-7 sm:gap-4" onSubmit={onSubmit}>
+      <h1 className="mt-1.5 font-display text-[26px] font-semibold leading-tight text-ink-950 sm:mt-2.5 sm:text-3xl">Welcome back</h1>
+      <p className="mt-0.5 text-[13px] text-ink-600 sm:mt-1 sm:text-sm">Use your email or phone and password to continue.</p>
+      <form className="mt-4 grid gap-3 sm:mt-6 sm:gap-4" onSubmit={onSubmit}>
         <Field label="Email or phone" htmlFor="identifier" required error={errors.identifier}>
-          <Input id="identifier" placeholder="you@example.com or 10-digit mobile" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
+          <Input
+            id="identifier"
+            placeholder="you@example.com or 10-digit mobile"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            autoComplete="username"
+            className="h-11 rounded-2xl border-ink-200/80 bg-white/90 shadow-[0_2px_10px_rgba(15,23,42,0.04)] backdrop-blur-sm dark:border-white/12 dark:bg-navy-900/75"
+          />
         </Field>
         <PasswordField id="password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
         <p className="text-[11.5px] leading-snug text-ink-500 sm:text-xs">Stays signed in while active (re-auth after 2 idle days).</p>
@@ -108,11 +123,16 @@ export function LoginPage() {
             {error}
           </div>
         ) : null}
-        <Button type="submit" loading={loading} className="w-full" size="lg">
+        <Button
+          type="submit"
+          loading={loading}
+          size="lg"
+          className="mt-0.5 w-full rounded-2xl bg-gradient-to-r from-[#2b4ec2] via-[#3a62d8] to-[#2848b5] font-semibold tracking-[0.01em] shadow-[0_10px_24px_-6px_rgba(45,80,194,0.45)]"
+        >
           Continue
         </Button>
       </form>
-      <div className="mt-4 flex items-center justify-between text-sm text-ink-600 sm:mt-6">
+      <div className="mt-4 flex items-center justify-between text-[13.5px] text-ink-600 sm:mt-6 sm:text-sm">
         <Link to="/forgot-password" className="font-medium underline-offset-4 transition hover:text-brand hover:underline">
           Forgot password?
         </Link>
@@ -187,13 +207,14 @@ export function SetupOwnerPage() {
   return (
     <AuthSurface>
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand sm:px-3 sm:py-1 sm:text-[11px]">
+        <span className="flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.22em] text-brand sm:text-[11px]">
+          <span className="h-[1.5px] w-5 rounded-full bg-brand" aria-hidden="true" />
           Onboarding
         </span>
         <span className="text-xs font-medium text-ink-400">Step 1 of 2</span>
       </div>
-      <h1 className="mt-2 font-display text-2xl text-ink-950 sm:mt-3 sm:text-3xl">Set up the business owner</h1>
-      <p className="mt-1 text-[13px] text-ink-600 sm:mt-1.5 sm:text-sm">Create the primary owner account for your properties.</p>
+      <h1 className="mt-1.5 font-display text-[25px] font-semibold leading-tight text-ink-950 sm:mt-2.5 sm:text-3xl">Set up the business owner</h1>
+      <p className="mt-0.5 text-[13px] text-ink-600 sm:mt-1 sm:text-sm">Create the primary owner account for your properties.</p>
       <form className="mt-4 grid gap-2.5 sm:mt-6 sm:gap-4" onSubmit={onSubmit}>
         <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
           <Field label="Full name" required error={errors.name}>

@@ -1068,12 +1068,12 @@ export function TenantLayout() {
 
 export function AuthLayout() {
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-x-hidden bg-[linear-gradient(180deg,#2544ad_0px,#2d50c2_170px,#6d8be6_235px,#dce4fb_290px,#f7f8fc_345px)] dark:bg-[linear-gradient(180deg,#2544ad_0px,#182d78_165px,#0e1942_255px,#090e1e_350px)] lg:grid lg:min-h-screen lg:grid-cols-[1.05fr_1fr] lg:bg-none dark:lg:bg-none">
-      {/* Soft ambient radial light on mobile so the upper royal-blue glow melts naturally into the form */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[350px] overflow-hidden lg:hidden" aria-hidden="true">
-        <div className="absolute -right-28 -top-28 h-56 w-56 rounded-full border border-[#d9bc6a]/20" />
-        <div className="absolute -left-24 top-14 h-44 w-44 rounded-full border border-white/10" />
-        <div className="absolute left-1/2 top-16 h-44 w-64 -translate-x-1/2 rounded-full bg-[#6b90ff]/25 blur-3xl" />
+    <div className="relative flex min-h-[100dvh] flex-col justify-center overflow-x-hidden bg-[linear-gradient(180deg,#192f7a_0px,#2544ad_135px,#4364cc_215px,#8fa6ea_280px,#d8e2fa_335px,#f3f6fc_385px,#f7f8fc_440px)] dark:bg-[linear-gradient(180deg,#1d378f_0px,#162a6e_155px,#0f1c4a_260px,#0a122c_345px,#090e1e_420px)] lg:grid lg:min-h-screen lg:grid-cols-[1.05fr_1fr] lg:bg-none dark:lg:bg-none">
+      {/* Soft ambient radial light & fine gold arcs on mobile */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] overflow-hidden lg:hidden" aria-hidden="true">
+        <div className="absolute -right-24 -top-24 h-56 w-56 rounded-full border border-[#e5c976]/20" />
+        <div className="absolute -left-28 top-8 h-48 w-48 rounded-full border border-white/10" />
+        <div className="absolute left-1/2 top-10 h-44 w-72 -translate-x-1/2 rounded-full bg-[#6b90ff]/20 blur-3xl" />
       </div>
 
       {/* Brand panel (desktop): deep royal blue with fine gold rings and architectural depth. */}
@@ -1107,26 +1107,28 @@ export function AuthLayout() {
         <p className="relative z-10 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c3ccf0]/85">{BRAND.company}</p>
       </section>
 
-      {/* Mobile top brand header: compact so header + form fit comfortably in one mobile screen */}
-      <header className="relative z-10 px-5 pb-3 pt-[max(1.15rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
-        <ThemeToggle className="absolute right-4 top-[max(0.75rem,env(safe-area-inset-top))] z-10 h-9 w-9 border-white/20 bg-white/10 text-white backdrop-blur-md hover:bg-white/20 hover:text-white" />
+      {/* Mobile top brand header: refined crest proportion + commanding headline + tight flow into form */}
+      <ThemeToggle className="fixed right-4 top-[max(0.85rem,env(safe-area-inset-top))] z-20 h-9 w-9 !border-white/20 !bg-navy-950/25 !bg-none !text-white shadow-sm backdrop-blur-md hover:!bg-navy-950/40 lg:hidden" />
 
-        <div className="settle mx-auto grid h-[76px] w-[76px] place-items-center rounded-full bg-white p-1.5 shadow-[0_16px_36px_-12px_rgba(10,18,48,.55)] ring-2 ring-[#d9bc6a]/45">
+      <header className="relative z-10 px-6 pb-2 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
+        <div className="settle mx-auto grid h-16 w-16 place-items-center rounded-full bg-white p-1 shadow-[0_14px_30px_-10px_rgba(8,15,40,.55)] ring-2 ring-[#e5c976]/55">
           <FullLogo onPaper className="h-full w-full" />
         </div>
-        <p className="settle settle-2 mt-2.5 font-display text-[21px] font-semibold leading-snug drop-shadow-sm">{BRAND.tagline}</p>
+        <p className="settle settle-2 mx-auto mt-2.5 max-w-[330px] font-display text-[24px] font-semibold leading-[1.2] tracking-[-0.01em] text-white drop-shadow-[0_1px_8px_rgba(10,18,48,0.28)]">
+          {BRAND.tagline}
+        </p>
         <div className="mt-2 flex items-center justify-center gap-2.5" aria-hidden="true">
-          <span className="h-px w-8 bg-[#e5c976]" />
+          <span className="h-px w-8 bg-[#e5c976]/85" />
           <span className="h-1 w-1 rotate-45 bg-[#e5c976]" />
-          <span className="h-px w-8 bg-[#e5c976]" />
+          <span className="h-px w-8 bg-[#e5c976]/85" />
         </div>
-        <p className="mx-auto mt-1.5 max-w-[290px] text-xs leading-snug text-white/90">{BRAND.audience}</p>
+        <p className="mx-auto mt-1.5 max-w-[280px] text-[12px] font-medium leading-snug text-white/90">{BRAND.audience}</p>
       </header>
 
-      {/* Sign-in & onboarding forms: single-screen fit on mobile, split pane on desktop */}
-      <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-8 lg:min-h-screen lg:bg-paper lg:px-12 lg:py-12">
+      {/* Sign-in & onboarding forms: tight, cohesive gap below mobile header; split pane on desktop */}
+      <section className="relative z-10 flex flex-col items-center px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 sm:px-8 lg:min-h-screen lg:justify-center lg:bg-paper lg:px-12 lg:py-12">
         <ThemeToggle className="absolute right-6 top-6 hidden lg:grid" />
-        <div className="relative w-full max-w-[420px] lg:max-w-[440px]">
+        <div className="relative w-full max-w-[400px] lg:max-w-[440px]">
           <div className="settle settle-2">
             <Outlet />
           </div>
