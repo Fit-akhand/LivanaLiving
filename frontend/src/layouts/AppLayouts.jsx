@@ -92,9 +92,9 @@ function navClass(active) {
     'transition-all duration-150 ease-out',
     active
       ? [
-          // A soft brand-tinted pill with a slim bar on its left edge.
+          // Soft royal-blue tint paired with a slim logo-gold bar on its left edge.
           'bg-brand-soft text-brand',
-          'before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand',
+          'before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-gold',
         ].join(' ')
       : [
           'text-ink-600',
@@ -387,7 +387,7 @@ function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
         {({ isActive }) => (
           <>
             {isActive ? (
-              <span className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-brand" aria-hidden="true" />
+              <span className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-gold" aria-hidden="true" />
             ) : null}
             <span className={`relative grid h-7 w-12 place-items-center rounded-full transition-all duration-200 ${isActive ? 'bg-brand-soft text-brand' : ''}`}>
               <Icon size={20} strokeWidth={isActive ? 2.2 : 1.85} aria-hidden="true" />
@@ -417,7 +417,7 @@ function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
             type="button"
             onClick={onQuick}
             aria-label="Quick actions"
-            className="-mt-5 grid h-13 w-13 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_8px_22px_rgba(58,98,216,.42)] ring-4 ring-[var(--color-paper)] transition duration-150 hover:brightness-105 active:scale-95"
+            className="-mt-5 grid h-13 w-13 place-items-center rounded-full border border-[#e5c976]/60 bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_8px_22px_rgba(58,98,216,.42)] ring-4 ring-[var(--color-paper)] transition duration-150 hover:brightness-105 active:scale-95"
           >
             <Plus size={25} strokeWidth={2.3} aria-hidden="true" />
           </button>
@@ -1067,66 +1067,100 @@ export function TenantLayout() {
 ========================================================= */
 
 export function AuthLayout() {
+  const taglineParts = BRAND.tagline.split(',')
+  const firstHalf = taglineParts[0]
+  const secondHalf = taglineParts.slice(1).join(',')
+
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-center overflow-x-hidden bg-[linear-gradient(180deg,#192f7a_0px,#2544ad_135px,#4364cc_215px,#8fa6ea_280px,#d8e2fa_335px,#f3f6fc_385px,#f7f8fc_440px)] dark:bg-[linear-gradient(180deg,#1d378f_0px,#162a6e_155px,#0f1c4a_260px,#0a122c_345px,#090e1e_420px)] lg:grid lg:min-h-screen lg:grid-cols-[1.05fr_1fr] lg:bg-none dark:lg:bg-none">
-      {/* Soft ambient radial light & fine gold arcs on mobile */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] overflow-hidden lg:hidden" aria-hidden="true">
-        <div className="absolute -right-24 -top-24 h-56 w-56 rounded-full border border-[#e5c976]/20" />
-        <div className="absolute -left-28 top-8 h-48 w-48 rounded-full border border-white/10" />
-        <div className="absolute left-1/2 top-10 h-44 w-72 -translate-x-1/2 rounded-full bg-[#6b90ff]/20 blur-3xl" />
+    <div className="relative flex min-h-[100dvh] flex-col justify-center overflow-x-hidden bg-[linear-gradient(180deg,#162a6e_0px,#2240a3_135px,#3d5ec7_215px,#8ba3e8_280px,#dae3fa_335px,#f4f6fc_385px,#f8f8fc_440px)] dark:bg-[linear-gradient(180deg,#182e78_0px,#142664_155px,#0e1b47_260px,#0a122c_345px,#090e1e_420px)] lg:grid lg:min-h-screen lg:grid-cols-[1.05fr_1fr] lg:bg-none dark:lg:bg-none">
+      {/* Decorative calligraphic gold arcs & warm champagne glow on mobile (echoing the Livana logo rings) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[370px] overflow-hidden lg:hidden" aria-hidden="true">
+        <div className="absolute -right-20 -top-20 h-60 w-60 rounded-full border border-[#e5c976]/30" />
+        <div className="absolute -right-14 -top-24 h-60 w-60 rounded-full border border-dashed border-[#e5c976]/20" />
+        <div className="absolute -left-24 top-6 h-52 w-52 rounded-full border border-[#e5c976]/22" />
+        <div className="absolute left-1/2 top-4 h-36 w-56 -translate-x-1/2 rounded-full bg-[#d4af53]/20 blur-3xl" />
+        <div className="absolute left-[14%] top-14 h-1.5 w-1.5 rotate-45 bg-[#ebd084]/70" />
+        <div className="absolute right-[16%] top-24 h-1.5 w-1.5 rotate-45 bg-[#ebd084]/60" />
       </div>
 
       {/* Brand panel (desktop): deep royal blue with fine gold rings and architectural depth. */}
-      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#3354c4] via-[#1e3a8a] to-[#0a1438] lg:flex lg:flex-col lg:items-center lg:justify-between lg:px-12 lg:py-12 xl:px-16">
-        <div className="pointer-events-none absolute -right-48 -top-48 h-[560px] w-[560px] rounded-full border border-[#d9bc6a]/25" aria-hidden="true" />
-        <div className="pointer-events-none absolute -right-36 -top-60 h-[560px] w-[560px] rounded-full border border-[#d9bc6a]/15" aria-hidden="true" />
-        <div className="pointer-events-none absolute -bottom-64 -left-52 h-[640px] w-[640px] rounded-full border border-[#d9bc6a]/20" aria-hidden="true" />
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#2d4ec0] via-[#1b357f] to-[#0a1438] lg:flex lg:flex-col lg:items-center lg:justify-between lg:px-12 lg:py-12 xl:px-16">
+        <div className="pointer-events-none absolute -right-48 -top-48 h-[560px] w-[560px] rounded-full border border-[#d9bc6a]/30" aria-hidden="true" />
+        <div className="pointer-events-none absolute -right-36 -top-60 h-[560px] w-[560px] rounded-full border border-dashed border-[#d9bc6a]/20" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-64 -left-52 h-[640px] w-[640px] rounded-full border border-[#d9bc6a]/25" aria-hidden="true" />
         <div className="pointer-events-none absolute -bottom-52 -left-64 h-[640px] w-[640px] rounded-full border border-white/10" aria-hidden="true" />
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#6088ff]/15 blur-3xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#d4af53]/12 blur-3xl" aria-hidden="true" />
 
-        <div className="relative z-10 flex w-full items-center justify-between text-xs font-semibold uppercase tracking-[0.2em] text-[#d7defa]/80">
-          <span>{BRAND.name}</span>
-          <span className="rounded-full border border-[#d9bc6a]/35 bg-white/5 px-3 py-1 text-[10px] tracking-[0.18em] text-[#e7cf86]">
+        <div className="relative z-10 flex w-full items-center justify-between text-xs font-semibold uppercase tracking-[0.2em] text-[#d7defa]/85">
+          <span className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rotate-45 bg-[#e5c976]" aria-hidden="true" />
+            {BRAND.name}
+          </span>
+          <span className="rounded-full border border-[#d9bc6a]/45 bg-[#d9bc6a]/10 px-3 py-1 text-[10px] tracking-[0.18em] text-[#f0d890]">
             Property OS
           </span>
         </div>
 
         <div className="relative z-10 flex max-w-lg flex-col items-center text-center">
-          <div className="settle grid h-56 w-56 place-items-center rounded-full bg-white p-3 shadow-[0_30px_70px_-20px_rgba(0,0,0,.55)] ring-4 ring-[#d9bc6a]/30 xl:h-68 xl:w-68">
-            <FullLogo onPaper className="h-full w-full" />
+          <div className="relative">
+            <div className="pointer-events-none absolute -inset-3 rounded-full border border-dashed border-[#e5c976]/40" aria-hidden="true" />
+            <div className="settle relative grid h-56 w-56 place-items-center rounded-full bg-white p-3 shadow-[0_30px_70px_-20px_rgba(0,0,0,.55)] ring-4 ring-[#d9bc6a]/45 xl:h-68 xl:w-68">
+              <FullLogo onPaper className="h-full w-full" />
+            </div>
           </div>
-          <h2 className="settle settle-2 mt-10 font-display text-4xl font-semibold leading-tight text-white xl:text-5xl">{BRAND.tagline}</h2>
-          <div className="settle settle-2 mt-6 flex items-center gap-3" aria-hidden="true">
-            <span className="h-px w-14 bg-[#d9bc6a]" />
-            <span className="h-1.5 w-1.5 rotate-45 bg-[#d9bc6a]" />
-            <span className="h-px w-14 bg-[#d9bc6a]" />
+          <h2 className="settle settle-2 mt-10 font-display text-4xl font-semibold leading-tight text-white xl:text-5xl">
+            {secondHalf ? (
+              <>
+                {firstHalf},<span className="text-[#f2da94]">{secondHalf}</span>
+              </>
+            ) : BRAND.tagline}
+          </h2>
+          <div className="settle settle-2 mt-6 flex items-center gap-2.5" aria-hidden="true">
+            <span className="h-px w-14 bg-gradient-to-r from-transparent to-[#e5c976]" />
+            <span className="h-1 w-1 rotate-45 bg-[#e5c976]/80" />
+            <span className="h-2 w-2 rotate-45 border border-[#e5c976] bg-[#d4af53]/30" />
+            <span className="h-1 w-1 rotate-45 bg-[#e5c976]/80" />
+            <span className="h-px w-14 bg-gradient-to-l from-transparent to-[#e5c976]" />
           </div>
-          <p className="settle settle-3 mt-6 max-w-md text-base leading-7 text-[#d7defa]">{BRAND.audience}</p>
+          <p className="settle settle-3 mt-6 max-w-md rounded-full border border-[#e5c976]/25 bg-white/[0.06] px-5 py-1.5 text-sm font-medium text-[#eef2ff] backdrop-blur-sm">
+            {BRAND.audience}
+          </p>
         </div>
 
-        <p className="relative z-10 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c3ccf0]/85">{BRAND.company}</p>
+        <p className="relative z-10 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#e5c976]/85">{BRAND.company}</p>
       </section>
 
-      {/* Mobile top brand header: refined crest proportion + commanding headline + tight flow into form */}
-      <ThemeToggle className="fixed right-4 top-[max(0.85rem,env(safe-area-inset-top))] z-20 h-9 w-9 !border-white/20 !bg-navy-950/25 !bg-none !text-white shadow-sm backdrop-blur-md hover:!bg-navy-950/40 lg:hidden" />
+      {/* Mobile top brand header: double gold crest halo + gold-accented headline + ornamental flourish */}
+      <ThemeToggle className="fixed right-4 top-[max(0.85rem,env(safe-area-inset-top))] z-20 h-9 w-9 !border-[#e5c976]/40 !bg-navy-950/30 !bg-none !text-[#f5dfa0] shadow-sm backdrop-blur-md hover:!bg-navy-950/45 lg:hidden" />
 
-      <header className="relative z-10 px-6 pb-2 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
-        <div className="settle mx-auto grid h-16 w-16 place-items-center rounded-full bg-white p-1 shadow-[0_14px_30px_-10px_rgba(8,15,40,.55)] ring-2 ring-[#e5c976]/55">
-          <FullLogo onPaper className="h-full w-full" />
+      <header className="relative z-10 px-6 pb-2 pt-[max(0.9rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
+        <div className="relative mx-auto h-[68px] w-[68px]">
+          <div className="pointer-events-none absolute -inset-2 rounded-full border border-dashed border-[#ebd084]/45" aria-hidden="true" />
+          <div className="settle relative grid h-full w-full place-items-center rounded-full bg-white p-1 shadow-[0_14px_32px_-8px_rgba(8,15,40,.6)] ring-2 ring-[#e5c976]/80">
+            <FullLogo onPaper className="h-full w-full" />
+          </div>
         </div>
-        <p className="settle settle-2 mx-auto mt-2.5 max-w-[330px] font-display text-[24px] font-semibold leading-[1.2] tracking-[-0.01em] text-white drop-shadow-[0_1px_8px_rgba(10,18,48,0.28)]">
-          {BRAND.tagline}
+        <p className="settle settle-2 mx-auto mt-3 max-w-[335px] font-display text-[23.5px] font-semibold leading-[1.2] tracking-[-0.01em] text-white drop-shadow-[0_1px_8px_rgba(10,18,48,0.3)]">
+          {secondHalf ? (
+            <>
+              {firstHalf},<span className="text-[#f5dfa0]">{secondHalf}</span>
+            </>
+          ) : BRAND.tagline}
         </p>
-        <div className="mt-2 flex items-center justify-center gap-2.5" aria-hidden="true">
-          <span className="h-px w-8 bg-[#e5c976]/85" />
-          <span className="h-1 w-1 rotate-45 bg-[#e5c976]" />
-          <span className="h-px w-8 bg-[#e5c976]/85" />
+        <div className="mt-2 flex items-center justify-center gap-2" aria-hidden="true">
+          <span className="h-px w-9 bg-gradient-to-r from-transparent to-[#ebd084]" />
+          <span className="h-1 w-1 rotate-45 bg-[#ebd084]" />
+          <span className="h-2 w-2 rotate-45 border border-[#ebd084] bg-[#d4af53]/35" />
+          <span className="h-1 w-1 rotate-45 bg-[#ebd084]" />
+          <span className="h-px w-9 bg-gradient-to-l from-transparent to-[#ebd084]" />
         </div>
-        <p className="mx-auto mt-1.5 max-w-[280px] text-[12px] font-medium leading-snug text-white/90">{BRAND.audience}</p>
+        <p className="mx-auto mt-2 inline-block max-w-[300px] rounded-full border border-[#ebd084]/30 bg-navy-950/20 px-3.5 py-1 text-[11.5px] font-medium leading-tight text-[#f8f3e3] backdrop-blur-sm">
+          {BRAND.audience}
+        </p>
       </header>
 
       {/* Sign-in & onboarding forms: tight, cohesive gap below mobile header; split pane on desktop */}
-      <section className="relative z-10 flex flex-col items-center px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 sm:px-8 lg:min-h-screen lg:justify-center lg:bg-paper lg:px-12 lg:py-12">
+      <section className="relative z-10 flex flex-col items-center px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8 lg:min-h-screen lg:justify-center lg:bg-paper lg:px-12 lg:py-12">
         <ThemeToggle className="absolute right-6 top-6 hidden lg:grid" />
         <div className="relative w-full max-w-[400px] lg:max-w-[440px]">
           <div className="settle settle-2">
