@@ -1,3 +1,4 @@
+import { recordChange } from './changeLogService.js'
 import Deposit from '../models/Deposit.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import SecurityAdjustRequest from '../models/SecurityAdjustRequest.js'
@@ -200,6 +201,17 @@ export const approveSecurityAdjust = async ({
   }
 
   const tenant = await Tenant.findById(claimed.tenant).select('user name property').lean()
+  {
+    const s = settled.settlement || {}
+    await recordChange({
+      user, area: 'SECURITY', action: 'Security deposit settled', subject: tenant?.name, property: tenant?.property,
+      fields: [
+        { field: 'rentAdjusted', from: null, to: s.rentAdjusted || 0 },
+        { field: 'forfeited', from: null, to: s.forfeited || 0 },
+        { field: 'refundAmount', from: null, to: s.refundAmount || 0 },
+      ],
+    })
+  }
   if (tenant?.user) {
     const s = settled.settlement || {}
     const parts = [

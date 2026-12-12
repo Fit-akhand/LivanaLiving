@@ -77,6 +77,7 @@ const PayrollPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'P
 const PayslipPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'PayslipPage')
 const ReconcilePage = lazyPage(() => import('../pages/finance/ReconcilePage'), 'ReconcilePage')
 const ReceiptPage = lazyPage(() => import('../pages/finance/ReceiptPage'), 'ReceiptPage')
+const ChangeLogPage = lazyPage(() => import('../pages/settings/ChangeLogPage'), 'ChangeLogPage')
 const RentRulesPage = lazyPage(() => import('../pages/settings/RentRulesPage'), 'RentRulesPage')
 const DepositListPage = lazyPage(() => import('../pages/people/DepositPages'), 'DepositListPage')
 const SettlementPage = lazyPage(() => import('../pages/people/DepositPages'), 'SettlementPage')
@@ -185,6 +186,7 @@ export function AppRoutes() {
               <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
               <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
               <Route path="/rent-rules" element={<RentRulesPage />} />
+              <Route path="/change-log" element={<ChangeLogPage />} />
               <Route path="/document-templates" element={<TemplatePage />} />
               <Route path="/public-page" element={<ListingPage />} />
               <Route path="/prices" element={<PricingPage />} />

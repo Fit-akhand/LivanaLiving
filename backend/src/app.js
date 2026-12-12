@@ -36,6 +36,7 @@ import residentRoutes from './routes/residentRoutes.js'
 import foodMenuRoutes from './routes/foodMenuRoutes.js'
 import listingRoutes from './routes/listingRoutes.js'
 import pricingRoutes from './routes/pricingRoutes.js'
+import changeLogRoutes from './routes/changeLogRoutes.js'
 import reservationRoutes from './routes/reservationRoutes.js'
 import supportRoutes from './routes/supportRoutes.js'
 import enquiryRoutes from './routes/enquiryRoutes.js'
@@ -266,6 +267,7 @@ app.use('/api/listings', listingRoutes)
 app.use('/api/pricing', pricingRoutes)
 app.use('/api/reservations', reservationRoutes)
 app.use('/api/support', supportRoutes)
+app.use('/api/changes', changeLogRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)
 app.use('/api/tenants', kycRoutes)

@@ -60,6 +60,7 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
       await Promise.all(
         [
           'User',
+          'ChangeLog',
           'Organization',
           'Property',
           'Room',
@@ -462,5 +463,16 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
 
     await M.User.updateOne({ _id: owner._id }, { isDemo: false })
     assert.ok((await send()).length > 0)
+  })
+
+  it('writes a change log of resident changes that only the owner can read', async () => {
+    const before = await M.ChangeLog.countDocuments()
+    const tenantId = String((await M.Tenant.findOne({ organization: ids.org }))._id)
+    assert.equal((await call('manager', 'PUT', `/tenants/${tenantId}`, { name: 'Renamed Resident' })).status, 200)
+    assert.equal(await M.ChangeLog.countDocuments(), before + 1)
+    const list = await ok('owner', 'GET', '/changes?area=RESIDENT')
+    const row = (list.changes || list)[0]
+    assert.equal(row.fields[0].field, 'name')
+    assert.equal((await call('manager', 'GET', '/changes')).status, 403)
   })
 })

@@ -554,3 +554,7 @@ export const publicGuestApi = {
   approval: (token) => get(`/public/approve/${token}`),
   decide: (token, body) => mutate('post', `/public/approve/${token}`, body),
 }
+
+export const changeLogApi = {
+  list: (params = {}) => getList('/changes', params, 'changes'),
+}

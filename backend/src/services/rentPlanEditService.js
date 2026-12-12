@@ -9,6 +9,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { currentMonth } from '../utils/moneyDates.js'
 import { accessiblePropertyIds, createError } from './access.js'
 import { useAdvances } from './advanceService.js'
+import { diffFields, recordChange } from './changeLogService.js'
 
 export const saveTenantRentPlan = async ({ user, tenantId, monthlyRent, dueDay }) => {
   const tenant = await Tenant.findOne({ _id: tenantId, organization: user.organization })
@@ -49,6 +50,7 @@ export const saveTenantRentPlan = async ({ user, tenantId, monthlyRent, dueDay }
     organization: user.organization, property: tenant.property, kind: 'RESIDENT_RENT', tenant: tenant._id, tenantName: tenant.name,
     before, after: { monthlyRent: rent, dueDay: day }, changedBy: user._id, changedByName: user.name,
   })
+  await recordChange({ user, area: 'RENT', action: 'Resident rent changed', subject: tenant.name, property: tenant.property, fields: diffFields(before, { monthlyRent: rent, dueDay: day }, ['monthlyRent', 'dueDay']) })
   await useAdvances(user.organization, [tenant._id])
   return { plan, updated, kept: open.length - updated }
 }

@@ -1,3 +1,4 @@
+import { diffFields, recordChange } from "./changeLogService.js";
 import mongoose from "mongoose";
 import User from "../models/User.js";
 import Tenant from "../models/Tenant.js";
@@ -370,6 +371,7 @@ export const updateTenant = async ({ user, tenantId, tenantData }) => {
   });
 
   const oldPhone = tenant.phone;
+  const before = { name: tenant.name, phone: tenant.phone, email: tenant.email, gender: tenant.gender, address: tenant.address };
 
   for (const field of UPDATABLE_TENANT_FIELDS) {
     if (tenantData[field] === undefined) {
@@ -406,6 +408,11 @@ export const updateTenant = async ({ user, tenantId, tenantData }) => {
   }
 
   await tenant.save();
+
+  await recordChange({
+    user, area: 'RESIDENT', action: 'Resident details changed', subject: tenant.name, property: propertyId,
+    fields: diffFields(before, tenant, Object.keys(before)),
+  });
 
   return tenant;
 };

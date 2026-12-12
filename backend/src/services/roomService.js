@@ -1,3 +1,4 @@
+import { diffFields, recordChange } from './changeLogService.js'
 import Room from '../models/Room.js'
 import Bed from '../models/Bed.js'
 import { inUse } from './inventoryDeleteService.js'
@@ -441,6 +442,7 @@ export const updateRoom = async ({
     }
   }
 
+  const before = room.toObject()
   for (const field of UPDATABLE_ROOM_FIELDS) {
     if (roomData[field] !== undefined) {
       room[field] = roomData[field]
@@ -448,6 +450,7 @@ export const updateRoom = async ({
   }
 
   await room.save()
+  await recordChange({ user, area: 'ROOM', action: 'Room changed', subject: `Room ${room.roomNumber}`, property: room.property, fields: diffFields(before, room, UPDATABLE_ROOM_FIELDS) })
 
   return room
 }
