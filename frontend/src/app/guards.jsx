@@ -135,7 +135,7 @@ function Boot() {
       <div className="w-full max-w-sm text-center">
         {/* Brand mark */}
         <div className="mx-auto flex h-[84px] w-[84px] items-center justify-center rounded-[24px] border border-line bg-card shadow-[var(--ll-shadow)]">
-          <img src="/livana-mark.png" alt="" className="h-14 w-14 object-contain" />
+          <img src="/livana-mark-sm.png" alt="" className="h-14 w-14 object-contain" />
         </div>
 
         {/* Brand */}

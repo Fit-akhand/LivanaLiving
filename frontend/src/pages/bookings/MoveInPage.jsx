@@ -8,6 +8,7 @@ import { papersBody, PapersFields, papersForm } from '../../components/booking/B
 import { missingPersonDetails } from '../../utils/licence'
 import { IdCheck } from '../../components/booking/IdCheck'
 import { AgreementTerms, termsBody, termsFrom } from '../../components/booking/AgreementTerms'
+import { rentCycleFor } from '../../utils/agreement'
 import { BedPicker } from '../../components/money/BedPicker'
 import { ListedPrice } from '../../components/pricing/ListedPrice'
 import { MoneyFields, moneyBody, noMoney } from '../../components/money/MoneyFields'
@@ -39,7 +40,6 @@ function MoveInForm({ booking }) {
     emergencyRelation: '',
     monthlyRent: booking.monthlyRent || '',
     firstMonthRent: '',
-    dueDay: 5,
     depositAmount: booking.depositAmount || '',
   })
   const [depositNow, setDepositNow] = useState(noMoney)
@@ -88,7 +88,6 @@ function MoveInForm({ booking }) {
         ...(emergency.name || emergency.phone ? { emergencyContact: emergency } : {}),
         monthlyRent: rent,
         firstMonthRent: firstRent,
-        dueDay: Number(form.dueDay),
         depositAmount: deposit,
         ...termsBody(terms),
         tokenAppliesTo: 'RENT',
@@ -160,7 +159,7 @@ function MoveInForm({ booking }) {
             <ListedPrice listed={listed ? listed.monthlyPrice : undefined} value={form.monthlyRent} onUse={(amount) => setForm({ ...form, monthlyRent: amount })} />
           </div>
           <Field label="Rent for this first month (₹)"><Input type="number" min="0" value={form.firstMonthRent} placeholder={String(rent || '')} onChange={set('firstMonthRent')} /></Field>
-          <Field label="Rent due day each month (1–28)" required><Input type="number" min="1" max="28" value={form.dueDay} onChange={set('dueDay')} required /></Field>
+          <Field label="Rent cycle" hint="Follows the move-in date"><Input value={rentCycleFor(form.moveInDate).label} readOnly disabled /></Field>
           <div>
             <Field label="Security deposit agreed (₹)"><Input type="number" min="0" value={form.depositAmount} onChange={set('depositAmount')} /></Field>
             <ListedPrice kind="deposit" listed={listed ? listed.deposit : undefined} value={form.depositAmount} onUse={(amount) => setForm({ ...form, depositAmount: amount })} />

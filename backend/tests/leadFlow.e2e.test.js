@@ -383,8 +383,12 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const payment = await mongoose.models.Payment.findOne({ tenant: done.tenantId })
     assert.deepEqual([payment.amount, payment.status, payment.transactionReference], [3000, 'PENDING', '433100000001'])
     const due = await mongoose.models.RentDue.findOne({ tenant: done.tenantId })
-    const again = await call('staff', 'POST', '/payments', { rentDueId: String(due._id), amount: 100, method: 'UPI', transactionReference: '433100000001', paymentDate: today })
-    assert.equal(again.status, 409, 'the same UPI transaction cannot be recorded twice')
+    // The same resident may use one transfer again; somebody else may not.
+    const another = await mongoose.models.RentDue.findOne({ property: ids.property, tenant: { $ne: due.tenant }, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } })
+    assert.ok(another, 'another resident with pending rent')
+    const theirs = await call('staff', 'POST', '/payments', { rentDueId: String(another._id), amount: 100, method: 'UPI', transactionReference: '433100000001', paymentDate: today })
+    assert.equal(theirs.status, 409, 'another resident cannot use the same UPI transaction')
+    await ok('staff', 'POST', '/payments', { rentDueId: String(due._id), amount: 100, method: 'UPI', transactionReference: '433100000001', paymentDate: today })
     ids.token = done.tenantId
   })
 

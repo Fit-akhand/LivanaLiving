@@ -1166,7 +1166,7 @@ export function AuthLayout() {
           <div className="settle settle-2">
             <Outlet />
           </div>
-          <InstallTip className="mt-3.5 lg:hidden" />
+          <InstallTip className="mt-3.5" />
         </div>
       </section>
     </div>

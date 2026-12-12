@@ -8,6 +8,8 @@ import RentDue from '../models/RentDue.js'
 import { dayRange } from '../utils/moneyDates.js'
 
 export const DEPOSIT_ADJUSTED_NOTE = 'Adjusted from security deposit'
+// Rent taken from a deposit: the note is exactly this, or this followed by the reason.
+export const isDepositAdjusted = (notes) => String(notes || '').startsWith(DEPOSIT_ADJUSTED_NOTE)
 
 const monthOfDay = (day) => String(day).slice(0, 7)
 
@@ -22,7 +24,7 @@ export const collectionRows = async ({ organization, propertyIds, months }) => {
   }
 
   const rent = await Payment.aggregate([
-    { $match: { organization, property: { $in: propertyIds }, status: 'VERIFIED', notes: { $ne: DEPOSIT_ADJUSTED_NOTE } } },
+    { $match: { organization, property: { $in: propertyIds }, status: 'VERIFIED', notes: { $not: new RegExp(`^${DEPOSIT_ADJUSTED_NOTE}`) } } },
     { $lookup: { from: RentDue.collection.name, localField: 'rentDue', foreignField: '_id', as: 'due' } },
     { $unwind: '$due' },
     { $match: { 'due.billingMonth': { $in: months } } },

@@ -1,4 +1,6 @@
 import MessageLog from '../models/MessageLog.js'
+import Organization from '../models/Organization.js'
+import User from '../models/User.js'
 import NotificationSettings, { DEFAULT_SETTINGS } from '../models/NotificationSettings.js'
 import { CHANNELS, sendOnChannel } from './messenger.js'
 import { TEMPLATES, TYPE_GROUP } from './templates.js'
@@ -25,6 +27,15 @@ const typeEnabled = (settings, type) => {
 export const deliver = async ({ organization, property = null, tenant = null, user = null, type, vars = {}, to, dedupeKey = null, force = [], redact = [] }) => {
   const results = []
   try {
+    // Nothing is ever sent for a demo organisation.
+    const owner = await Organization.findById(organization).select('owner').lean()
+    if (
+      (await User.exists({ organization, isDemo: true })) ||
+      (owner?.owner && (await User.exists({ _id: owner.owner, isDemo: true })))
+    ) {
+      return results
+    }
+
     const settings = await getSettings(organization)
     if (!typeEnabled(settings, type)) return results
 

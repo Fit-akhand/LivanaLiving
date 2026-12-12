@@ -1,3 +1,4 @@
+import { referenceUsedByOther } from '../utils/transactionReferences.js'
 // Rent paid early: taking it, using it for rent, giving it back and adding it up.
 import mongoose from 'mongoose'
 import Advance from '../models/Advance.js'
@@ -114,21 +115,13 @@ export const listAdvances = async ({ user, tenantId, propertyId }) => {
   return { advances, balance: advances.reduce((sum, a) => sum + (a.status === 'ACTIVE' ? a.balance : 0), 0) }
 }
 
-const referenceUsed = async (organization, reference) =>
-  (await Promise.all([
-    Advance.exists({ organization, reference, status: 'ACTIVE' }),
-    Payment.exists({ organization, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }),
-    Booking.exists({ organization, 'receipts.reference': reference }),
-    Deposit.exists({ organization, 'receipts.reference': reference }),
-  ])).some(Boolean)
-
 export const takeAdvance = async ({ user, data }) => {
   const tenant = await tenantFor(user, data.tenantId, PERMISSIONS.VERIFY_PAYMENTS)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 409)
   const receivedOn = data.receivedOn || todayInIndia()
   if (receivedOn > todayInIndia()) throw createError('The date cannot be in the future.', 400)
   const reference = data.reference || null
-  if (reference && (await referenceUsed(user.organization, reference))) throw createError('This transaction number has already been recorded.', 409)
+  if (reference && (await referenceUsedByOther({ organization: user.organization, reference, tenantId: tenant._id }))) throw createError('This transaction number has already been recorded.', 409)
 
   const advance = await Advance.create({
     organization: user.organization, property: tenant.property, tenant: tenant._id,
@@ -238,7 +231,7 @@ export const updateAdvance = async ({ user, id, data }) => {
   const amount = data.amount ?? found.amount
   if (amount < found.returned) throw createError(`${rupees(found.returned)} was already given back, so the amount cannot be less than that.`, 400)
   const reference = data.reference === undefined ? found.reference : data.reference || null
-  if (reference && reference !== found.reference && (await referenceUsed(user.organization, reference))) throw createError('This transaction number has already been recorded.', 409)
+  if (reference && reference !== found.reference && (await referenceUsedByOther({ organization: user.organization, reference, tenantId: found.tenant?._id || found.tenant }))) throw createError('This transaction number has already been recorded.', 409)
 
   const changes = []
   for (const [field, label] of [['amount', 'amount'], ['method', 'paid by'], ['reference', 'transaction number'], ['receivedOn', 'date'], ['forMonth', 'month'], ['note', 'note']]) {

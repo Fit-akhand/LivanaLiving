@@ -22,7 +22,7 @@ function CameraModal({ title, onClose, onPhoto }) {
     const start = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported')
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
         if (closed) return stream.getTracks().forEach((t) => t.stop())
         video.current.srcObject = stream
         await video.current.play()
@@ -44,12 +44,13 @@ function CameraModal({ title, onClose, onPhoto }) {
   const capture = () => {
     const v = video.current
     const canvas = document.createElement('canvas')
-    canvas.width = v.videoWidth
-    canvas.height = v.videoHeight
-    canvas.getContext('2d').drawImage(v, 0, 0)
+    const scale = Math.min(1, 1600 / v.videoWidth)
+    canvas.width = Math.round(v.videoWidth * scale)
+    canvas.height = Math.round(v.videoHeight * scale)
+    canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height)
     canvas.toBlob((blob) => {
       if (blob) setShot({ file: new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(blob) })
-    }, 'image/jpeg', 0.9)
+    }, 'image/jpeg', 0.85)
   }
 
   const use = (file) => { onPhoto(file); onClose() }
@@ -58,7 +59,7 @@ function CameraModal({ title, onClose, onPhoto }) {
     <Modal open wide title={title} onClose={onClose} footer={
       shot
         ? <><Button variant="secondary" onClick={() => setShot(null)}>Retake</Button><Button onClick={() => use(shot.file)}>Use this photo</Button></>
-        : <><Button variant="secondary" onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))}><RefreshCw size={15} /> Switch camera</Button><Button disabled={!ready} onClick={capture}><Camera size={16} /> Click photo</Button></>
+        : <><Button variant="secondary" onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))}><RefreshCw size={15} /> Switch camera</Button><Button disabled={!ready} onClick={capture}><Camera size={16} /> {ready || error ? 'Click photo' : 'Opening camera…'}</Button></>
     }>
       <div className="grid gap-3">
         {shot ? <img src={shot.url} alt="The photo you took" className="max-h-[55vh] w-full rounded-xl object-contain" /> : <video ref={video} playsInline muted aria-label="Camera preview" className={`max-h-[55vh] w-full rounded-xl bg-black object-contain ${error ? 'hidden' : ''}`} />}

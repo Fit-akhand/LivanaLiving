@@ -31,7 +31,7 @@ export const saveTenantRentPlan = async ({ user, tenantId, monthlyRent, dueDay }
   // This month and later, with nothing paid or waiting: those bills follow the new rent and day.
   const open = await RentDue.find({
     organization: user.organization, tenant: tenant._id, billingMonth: { $gte: currentMonth() },
-    status: { $in: ['PENDING', 'OVERDUE'] }, paidAmount: 0, lateFee: 0, 'credits.0': { $exists: false },
+    status: { $in: ['PENDING', 'OVERDUE'] }, paidAmount: 0, lateFee: 0, 'credits.0': { $exists: false }, 'adjustments.0': { $exists: false },
   })
   const withMoney = new Set((await Payment.find({ rentDue: { $in: open.map((d) => d._id) }, status: { $in: ['PENDING', 'VERIFIED'] } }).select('rentDue').lean()).map((p) => String(p.rentDue)))
   let updated = 0

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BedDouble, Building2, DoorOpen, IndianRupee, MapPin, MessageSquareWarning, Pencil, Users, Wallet } from 'lucide-react'
 import { propertyApi, staffApi, tenantApi } from '../../services/apis'
@@ -72,8 +72,9 @@ export function PropertyDetailPage() {
   const { propertyId } = useParams()
   const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const qc = useQueryClient()
-  const [tab, setTab] = useState('residents')
+  const [tab, setTab] = useState(() => (['residents', 'rooms', 'left', 'details'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'residents'))
   const [confirm, setConfirm] = useState(false)
   const cards = useCards()
   const p = asArray(cards.data).find((row) => row._id === propertyId)

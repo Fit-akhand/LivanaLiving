@@ -635,8 +635,9 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     assert.deepEqual([(await dueOf('2031-01')).paidAmount, (await dueOf('2031-01')).status], [6000, 'PARTIAL'])
     const rent = await M.Payment.findOne({ advance: taken.data.advance._id })
     assert.deepEqual([rent.amount, rent.status, rent.method, rent.transactionReference], [6000, 'VERIFIED', 'UPI', null])
-    // The same transaction number cannot be money twice.
-    assert.equal((await early('owner')).status, 409)
+    // Another resident cannot use the same transaction number (the same resident can).
+    const other = await M.Tenant.create({ organization: ids.org, property: ids.property, name: 'Other Early', phone: '9000000409', gender: 'MALE', moveInDate: new Date(), status: 'ACTIVE' })
+    assert.equal((await early('owner', { tenantId: String(other._id) })).status, 409)
     // The owner is told about money a manager takes.
     for (let tries = 0; tries < 40 && !(await M.Notification.exists({ title: 'Advance taken' })); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50))
     assert.ok(await M.Notification.exists({ title: 'Advance taken' }))

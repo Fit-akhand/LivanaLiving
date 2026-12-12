@@ -2,6 +2,10 @@ import jwt from 'jsonwebtoken'
 import User from '../models/User.js'
 import { logSupport, viewedUser } from '../services/supportService.js'
 import { supportRefusal } from '../utils/supportRules.js'
+import { demoRefuses } from '../utils/demoRules.js'
+import { MINUTE, byIp, rateLimit } from './rateLimit.js'
+
+const demoWriteLimit = rateLimit({ name: 'demo-write-ip', windowMs: 15 * MINUTE, max: 150, key: byIp })
 
 export const protect = async (req, res, next) => {
   try {
@@ -50,17 +54,20 @@ export const protect = async (req, res, next) => {
       })
     }
 
-    // Shared demo guests may look around but never change data.
+    // Demo guests may play with made-up data, within limits.
     if (
       user.isDemo &&
       !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       !req.originalUrl.startsWith('/api/auth/logout')
     ) {
-      return res.status(403).json({
-        success: false,
-        message:
-          'This is a read-only demo. Sign in with your own account to make changes.',
-      })
+      if (demoRefuses(req.originalUrl, req.headers['content-type'])) {
+        return res.status(403).json({
+          success: false,
+          message: 'This is switched off in the demo. Sign in with your own account to use it.',
+        })
+      }
+      req.user = user
+      return demoWriteLimit(req, res, next)
     }
 
     req.user = user

@@ -1,6 +1,6 @@
 import { Field, Input } from '../ui'
 import { formatDate } from '../../utils/format'
-import { addMonthsToDay, agreementEndDay } from '../../utils/agreement'
+import { agreementEndDay } from '../../utils/agreement'
 import { plusDays } from '../../utils/dates'
 import { DateInput } from '../ui/DateInput'
 
@@ -12,7 +12,7 @@ export function AgreementTerms({ moveInDate, value, onChange }) {
   const moveOut = value.moveOutDate || auto
   const setLength = (e) => onChange({ ...value, agreementMonths: e.target.value, moveOutDate: '', ...(value.lockInTyped ? {} : { lockInMonths: e.target.value }) })
   const setLockIn = (e) => onChange({ ...value, lockInMonths: e.target.value, lockInTyped: e.target.value !== String(value.agreementMonths) })
-  const lockInEnds = moveInDate && Number(value.lockInMonths) > 0 ? plusDays(addMonthsToDay(moveInDate, Number(value.lockInMonths)), -1) : ''
+  const lockInEnds = moveInDate && Number(value.lockInMonths) > 0 ? agreementEndDay(moveInDate, Number(value.lockInMonths)) : ''
   const tooLong = Number(value.lockInMonths) > Number(value.agreementMonths)
 
   return (

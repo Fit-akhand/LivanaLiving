@@ -104,7 +104,7 @@ export const sendAgreementReminders = async (organization, settings, now = new D
       await createNotifications({
         recipients: [tenant.user], organization, property: tenant.property?._id, type: 'AGREEMENT_ENDING',
         title: 'Your agreement ends soon',
-        message: `Your agreement ends on ${longDate(endDay)}. If you plan to leave, give notice under “My stay”. To continue, ask to extend under “My stay”.`,
+        message: `Your agreement ends on ${longDate(endDay)}. Please vacate the room by that date, or ask the management to extend your agreement (My stay → Ask to extend). If you are leaving, give notice under “My stay” and apply to adjust your security.`,
         data: { key },
       })
       inApp = true

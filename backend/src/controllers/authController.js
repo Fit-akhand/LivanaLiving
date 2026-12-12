@@ -1,3 +1,4 @@
+import Organization from '../models/Organization.js'
 import {
   setupBusinessOwner,
   verifyBusinessOwnerSetup,
@@ -13,7 +14,6 @@ import { clearAuthCookies, clearViewCookie, setAuthCookies } from '../utils/auth
 import { logSupport } from '../services/supportService.js'
 import { findPhoto, photoInfo, removePhoto, savePhoto, updateMyProfile } from '../services/userPhotoService.js'
 import { sendKycFile } from '../services/kycStorage.js'
-import { loginBlockedUntil, recordLoginFailure, clearLoginFailures } from '../services/loginGuard.js'
 import { describeWait, secondsUntil, tooManyRequests } from '../middlewares/rateLimit.js'
 
 export const setupOwner = async (req, res, next) => {
@@ -50,28 +50,8 @@ export const verifyOwnerSetup = async (req, res, next) => {
 }
 
 export const login = async (req, res, next) => {
-  const guard = { identifier: req.body.identifier, ip: req.ip }
-
   try {
-    const blockedUntil = await loginBlockedUntil(guard)
-    if (blockedUntil) {
-      const wait = secondsUntil(blockedUntil)
-      return tooManyRequests(
-        res,
-        wait,
-        `Too many wrong passwords. Try again in ${describeWait(wait)}, or use "Forgot password" to set a new one.`
-      )
-    }
-
-    let result
-    try {
-      result = await loginUser(req.body)
-    } catch (error) {
-      if (error.statusCode === 401) await recordLoginFailure(guard)
-      throw error
-    }
-
-    await clearLoginFailures(guard)
+    const result = await loginUser(req.body)
 
     const refresh = await startSession(result.user.id, result.sessionMs)
     // A view left over from an earlier sign-in on this browser is dropped.
@@ -123,6 +103,37 @@ export const getMe = async (req, res, next) => {
 export const updateMe = async (req, res, next) => {
   try {
     res.status(200).json({ success: true, message: 'Profile saved.', data: { user: await updateMyProfile(req.user, req.body) } })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const getOrganization = async (req, res, next) => {
+  try {
+    const org = req.user.organization
+      ? await Organization.findById(req.user.organization).select('name legalName email phone address city state pincode').lean()
+      : null
+    res.status(200).json({ success: true, data: { organization: org } })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const updateOrganization = async (req, res, next) => {
+  try {
+    if (!req.user.organization) {
+      return res.status(400).json({ success: false, message: 'No organization linked to this account.' })
+    }
+    const updates = {}
+    if (req.body.email !== undefined) updates.email = req.body.email || null
+    if (req.body.phone !== undefined) updates.phone = req.body.phone || null
+    if (req.body.name !== undefined) updates.name = req.body.name
+    const org = await Organization.findByIdAndUpdate(
+      req.user.organization,
+      { $set: updates },
+      { returnDocument: 'after' }
+    ).select('name legalName email phone address city state pincode')
+    res.status(200).json({ success: true, message: 'Organization details saved.', data: { organization: org } })
   } catch (error) {
     next(error)
   }

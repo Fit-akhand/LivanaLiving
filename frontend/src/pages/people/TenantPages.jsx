@@ -44,11 +44,11 @@ export function TenantListPage() {
     <div>
       <PageHeader
         title="Tenants"
-        description="New residents are added from Bookings, when they move in."
+        description="New residents are added from Bookings; people already living here are added from a vacant bed on the Floor map."
         actions={
           <>
-            {user?.role === ROLES.BUSINESS_OWNER ? (
-              <Link to="/tenants/new">
+            {can(user, PERMISSIONS.ADD_TENANTS) ? (
+              <Link to="/rooms">
                 <Button variant="secondary">Add existing resident</Button>
               </Link>
             ) : null}

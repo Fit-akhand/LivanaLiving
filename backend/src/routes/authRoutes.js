@@ -14,6 +14,8 @@ import {
   forgotPassword,
   resetPassword,
   updateMe,
+  getOrganization,
+  updateOrganization,
   myPhotoInfo,
   myPhotoFile,
   saveMyPhoto,
@@ -37,9 +39,8 @@ import {
 
 const router = express.Router()
 
-// Limits per network (IP address) and, where it helps, per account. Wrong passwords are also counted
-// per account in the login controller.
-const loginLimit = rateLimit({ name: 'login-ip', windowMs: 15 * MINUTE, max: 30 })
+// Limits per network (IP address) and, where it helps, per account. Sign-in itself has no waiting time
+// (the owner asked for that), so strong passwords matter.
 // Everyone behind one hostel connection shares an address, so this is generous.
 const refreshLimit = rateLimit({ name: 'refresh-ip', windowMs: 15 * MINUTE, max: 900 })
 const demoLimit = rateLimit({ name: 'demo-ip', windowMs: 15 * MINUTE, max: 40 })
@@ -71,7 +72,6 @@ router.post(
 
 router.post(
   '/login',
-  loginLimit,
   validate(loginSchema),
   login
 )
@@ -125,6 +125,31 @@ const updateMeSchema = z
 
 // Any signed-in person: change their own name, email, mobile number and picture. Never their role.
 router.patch('/me', protect, validate(updateMeSchema), updateMe)
+
+const updateOrgSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter the organization name.').max(150).optional(),
+    email: z
+      .union([
+        z.string().trim().email('Enter a valid email address.').transform((v) => v.toLowerCase()),
+        z.literal(''),
+      ])
+      .optional(),
+    phone: z
+      .union([
+        z
+          .string()
+          .trim()
+          .transform((v) => v.replace(/[\s-]/g, ''))
+          .refine((v) => /^\+?[0-9]{10,15}$/.test(v), 'Enter a valid 10 to 15 digit mobile number.'),
+        z.literal(''),
+      ])
+      .optional(),
+  })
+  .strict()
+
+router.get('/organization', protect, authorizeRoles('BUSINESS_OWNER'), getOrganization)
+router.patch('/organization', protect, authorizeRoles('BUSINESS_OWNER'), validate(updateOrgSchema), updateOrganization)
 router.get('/me/photo/info', protect, myPhotoInfo)
 router.get('/me/photo', protect, myPhotoFile)
 router.post('/me/photo', protect, photoLimit, kycUpload, saveMyPhoto)

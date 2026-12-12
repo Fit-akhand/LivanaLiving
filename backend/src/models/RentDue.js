@@ -89,6 +89,17 @@ const rentDueSchema = new mongoose.Schema(
         at: { type: Date, default: Date.now },
       },
     ],
+    // Discounts and corrections made by hand, each with a note. `amount` already includes them.
+    adjustments: [
+      {
+        kind: { type: String, enum: ['DISCOUNT', 'ADJUSTMENT'], required: true },
+        change: { type: Number, required: true },
+        note: { type: String, trim: true, maxlength: 300, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        byName: { type: String, default: null },
+        at: { type: Date, default: Date.now },
+      },
+    ],
     notes: {
       type: String,
       trim: true,

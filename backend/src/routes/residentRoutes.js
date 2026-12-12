@@ -18,6 +18,7 @@ import { rateLimit, HOUR } from '../middlewares/rateLimit.js'
 import { findProfilePicture, profilePictureInfo, saveProfilePicture } from '../services/profilePictureService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { askExtension, myExtension, withdrawExtension } from '../services/extensionService.js'
+import { applySecurityAdjust, getMySecurityAdjust, withdrawSecurityAdjust } from '../services/securityAdjustService.js'
 import { idParam } from '../utils/http.js'
 
 // Self-service for signed-in residents. Everything here works on the resident's own record only.
@@ -32,12 +33,25 @@ router.post(
   '/notice',
   validate(z.object({
     expectedMoveOutDate: z.coerce.date({ message: 'Choose your move-out date.' }),
-    reason: z.string().trim().max(300).optional(),
+    reason: z.string({ message: 'Enter a reason for moving out.' }).trim().min(5, 'Enter a reason (at least 5 characters).').max(300, 'Keep the reason under 300 characters.'),
   }).strict()),
   handle((req) => giveMyNotice(req.user, req.body), { message: 'Your notice has been sent to the management.' })
 )
 
 router.post('/notice/withdraw', handle((req) => withdrawMyNotice(req.user), { message: 'Your notice has been withdrawn.' }))
+
+// Applying to adjust the security deposit during the notice period.
+router.get('/security-adjust', handle((req) => getMySecurityAdjust(req.user)))
+router.post(
+  '/security-adjust',
+  validate(z.object({ note: z.string().trim().max(300).optional() }).strict()),
+  handle((req) => applySecurityAdjust(req.user, req.body), { status: 201, message: 'Your security adjustment request has been sent.' })
+)
+router.post(
+  '/security-adjust/:id/withdraw',
+  validateParams(idParam()),
+  handle((req) => withdrawSecurityAdjust(req.user, req.params.id), { message: 'Request withdrawn.' })
+)
 
 router.get('/food-menu', handle((req) => getMenuForResident(req.user)))
 

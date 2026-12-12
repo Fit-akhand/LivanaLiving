@@ -10,7 +10,7 @@ import { notifyPaymentOutcome, notifyPaymentSubmitted } from './eventMessaging.j
 import { nextReceiptNumber } from './receiptNumber.js'
 import { qrOf } from '../utils/bankRules.js'
 import { useAdvances } from './advanceService.js'
-import Advance from '../models/Advance.js'
+import { referenceUsedByOther } from '../utils/transactionReferences.js'
 import {
   createNotification,
   createNotifications,
@@ -360,8 +360,7 @@ export const createPayment = async ({
   if (
     paymentData.method === 'UPI' &&
     reference &&
-    ((await Payment.exists({ organization: rentDue.organization, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } })) ||
-      (await Advance.exists({ organization: rentDue.organization, reference, status: 'ACTIVE' })))
+    (await referenceUsedByOther({ organization: rentDue.organization, reference, tenantId: rentDue.tenant }))
   ) {
     throw createError('A payment with this transaction reference already exists.', 409)
   }
@@ -599,23 +598,7 @@ export const createTenantPayment = async ({
   // DUPLICATE UTR CHECK
   // ------------------------------------------------
 
-  const existingPayment =
-    await Payment.findOne({
-      organization:
-        user.organization,
-
-      transactionReference:
-        paymentData.transactionReference,
-
-      status: {
-        $in: [
-          'PENDING',
-          'VERIFIED',
-        ],
-      },
-    })
-
-  if (existingPayment) {
+  if (await referenceUsedByOther({ organization: user.organization, reference: paymentData.transactionReference, tenantId: tenant._id })) {
     throw createError(
       'A payment with this transaction reference already exists.',
       409

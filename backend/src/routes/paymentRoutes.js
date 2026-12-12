@@ -39,6 +39,9 @@ import { listRecordedReferences } from '../services/recordedReferenceService.js'
 import { kycUpload } from '../middlewares/kycUpload.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { addPaymentProof, findPaymentProof } from '../services/paymentProofService.js'
+import { collectMany } from '../services/lumpPaymentService.js'
+import { utrSummary } from '../services/utrService.js'
+import { adjustDue, adjustFromSecurity } from '../services/dueAdjustmentService.js'
 import { correctPayment } from '../services/paymentCorrectionService.js'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
@@ -80,6 +83,37 @@ router.get('/collectable', protect, validateQuery(z.object({ propertyId: objectI
 
 // Transaction numbers already recorded, for bank matching (declared before '/:paymentId').
 router.get('/recorded-references', protect, handle((req) => listRecordedReferences({ user: req.user })))
+
+// One amount shared over many months (declared before '/:paymentId').
+router.post('/collect-many', protect, validate(z.object({
+  tenantId: objectId,
+  amount: z.number({ message: 'Enter the amount.' }).positive('Enter the amount.').max(10000000),
+  method: z.enum(['CASH', 'UPI'], { message: 'Choose cash or UPI.' }),
+  transactionReference: z.string().trim().max(100).nullable().optional(),
+  paymentDate: z.coerce.date(),
+  notes: z.string().trim().max(500).nullable().optional(),
+  verify: z.boolean().optional(),
+}).strict()
+  .refine((b) => b.method !== 'UPI' || b.transactionReference, { path: ['transactionReference'], message: 'Transaction reference is required for UPI payments' })
+  .refine((b) => b.method !== 'CASH' || !b.transactionReference, { path: ['transactionReference'], message: 'Transaction reference is not allowed for cash payments' })
+), handle((req) => collectMany({ user: req.user, ...req.body }), { status: 201, message: 'Payments recorded.' }))
+
+// Everything recorded under one transaction number.
+router.get('/utr', protect, validateQuery(z.object({ reference: z.string().trim().min(1, 'Type the transaction number.').max(100) })), handle(
+  (req) => utrSummary({ user: req.user, reference: req.validatedQuery.reference })
+))
+
+const note = z.string({ message: 'Write a note.' }).trim().min(3, 'Write a note (at least 3 letters).').max(300)
+router.post('/dues/:dueId/adjust', protect, validateParams(z.object({ dueId: objectId })), validate(z.object({
+  kind: z.enum(['DISCOUNT', 'ADJUSTMENT']),
+  change: z.number({ message: 'Enter the amount.' }).min(-1000000).max(1000000).refine((n) => n !== 0, 'Enter the amount.'),
+  note,
+}).strict()), handle((req) => adjustDue({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Rent changed.' }))
+
+router.post('/dues/:dueId/from-security', protect, validateParams(z.object({ dueId: objectId })), validate(z.object({
+  amount: z.number({ message: 'Enter the amount.' }).positive('Enter the amount.').max(1000000),
+  note,
+}).strict()), handle((req) => adjustFromSecurity({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Adjusted from the security.' }))
 
 // --------------------------------------------------
 // TENANT PAYMENT INFORMATION

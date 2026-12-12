@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import Tenant from "../models/Tenant.js";
 import Property from "../models/Property.js";
@@ -496,7 +497,14 @@ export const withdrawNotice = async (tenant) => {
   tenant.expectedMoveOutDate = null;
   tenant.noticeGivenBy = null;
   tenant.moveOutReason = null;
+  tenant.noticeShortDays = 0;
   await tenant.save();
+  if (mongoose.models.SecurityAdjustRequest) {
+    await mongoose.models.SecurityAdjustRequest.updateMany(
+      { tenant: tenant._id, open: true },
+      { $set: { status: "WITHDRAWN", open: false, decidedAt: new Date() } },
+    );
+  }
   return tenant;
 };
 

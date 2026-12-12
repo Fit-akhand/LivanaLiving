@@ -76,6 +76,16 @@ start the app (above) and sign in. The owner sets **Prices & facilities** and **
 - **Install as an app**: open the site on a phone and use "Add to Home Screen" (PWA).
 - **CI**: `.github/workflows/ci.yml` runs backend tests (throwaway Mongo replica set) and the frontend build.
 
+## Newer rules (second list)
+
+- Rent cycle follows the move-in day: days 1–14 are due on the 1st, days 15–31 on the 15th. New agreements end in line with that cycle.
+- A move-out notice needs a reason. If it is less than one month, the security is kept unless the owner or manager returns it anyway.
+- **Add resident** (room map, empty bed) is for someone who already lives here.
+- One amount can pay several months, oldest first. One UTR may be reused by the same resident only; **Check a UTR** compares it with the bank statement.
+- A discount, adjustment or "adjust from security" always needs a note.
+- Sign-in has **no waiting time** after wrong passwords, so use strong passwords.
+- "Try demo" guests can work with made-up data, but not settings, invitations or uploads, and nothing is ever sent.
+
 ## Agreements, signatures and resident photos
 
 - **Renew agreement** asks only for the number of months. The terms come from the last signed agreement and

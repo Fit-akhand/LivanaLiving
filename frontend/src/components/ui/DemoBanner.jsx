@@ -12,7 +12,7 @@ export function DemoBanner() {
         <Info size={14} /> Live demo
       </span>
       <span>
-        You are viewing sample data as a guest <strong className="capitalize">{String(user.role).replace('_', ' ').toLowerCase()}</strong>. Changes are disabled.
+        You are exploring sample data as a guest <strong className="capitalize">{String(user.role).replace('_', ' ').toLowerCase()}</strong>. Feel free to try adding rooms, residents, payments and complaints — external messages and account settings stay off.
       </span>
       <button type="button" onClick={logout} className="font-semibold text-brand underline-offset-4 hover:underline">
         Exit demo

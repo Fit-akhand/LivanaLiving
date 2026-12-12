@@ -19,7 +19,7 @@ import { DataTable } from '../tables/DataTable'
 export const cannotFix = (p) => {
   if (p.advance) return 'Paid from an advance: change the advance.'
   if (p.method === 'ONLINE') return 'Bank transfer: reject it and record it again.'
-  if (p.notes === 'Adjusted from security deposit') return 'Taken from the deposit.'
+  if (p.notes?.startsWith('Adjusted from security deposit')) return 'Taken from the deposit.'
   if (p.status === 'REJECTED') return 'Rejected.'
   return null
 }

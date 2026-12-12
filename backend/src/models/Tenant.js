@@ -233,6 +233,13 @@ const tenantSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Days short of the required notice period (0 when full notice was given).
+    noticeShortDays: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     status: {
       type: String,
       enum: [

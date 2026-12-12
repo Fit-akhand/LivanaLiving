@@ -83,6 +83,9 @@ export const allocationApi = {
   create: (body) => mutate('post', '/allocations', body, 'allocation'),
   end: (id, body) => mutate('post', `/allocations/${id}/end`, body, 'allocation'),
   shift: (body) => mutate('post', '/allocations/shift', body),
+  addExisting: (body) => mutate('post', '/allocations/existing', body),
+  addExistingPaymentProof: async (paymentId, file) =>
+    upload(`/allocations/existing/payments/${paymentId}/proof`, 'PROOF', await compressImage(file)),
 }
 
 export const bookingApi = {
@@ -131,6 +134,10 @@ export const paymentApi = {
   list: (params) => getList('/payments', params, 'payments'),
   get: (id) => get(`/payments/${id}`, undefined, 'payment'),
   create: (body) => mutate('post', '/payments', body, 'payment'),
+  collectMany: (body) => mutate('post', '/payments/collect-many', body),
+  utr: (reference) => get('/payments/utr', { reference }),
+  adjustDue: (dueId, body) => mutate('post', `/payments/dues/${dueId}/adjust`, body),
+  fromSecurity: (dueId, body) => mutate('post', `/payments/dues/${dueId}/from-security`, body),
   verify: (id) => mutate('post', `/payments/${id}/verify`, {}, 'payment'),
   correct: (id, body) => mutate('patch', `/payments/${id}/correct`, body, 'payment'),
   reject: (id, body) => mutate('post', `/payments/${id}/reject`, body, 'payment'),
@@ -376,8 +383,17 @@ export const depositApi = {
   list: (params) => getList('/deposits', params, 'deposits'),
   forTenant: (tenantId) => get(`/deposits/tenant/${tenantId}`, undefined, 'deposit'),
   save: (tenantId, body) => mutate('put', `/deposits/tenant/${tenantId}`, body, 'deposit'),
-  preview: (tenantId, deductions) => get(`/deposits/tenant/${tenantId}/preview`, { deductions: JSON.stringify(deductions) }),
+  preview: (tenantId, deductions, keepSecurity = false) =>
+    get(`/deposits/tenant/${tenantId}/preview`, {
+      deductions: JSON.stringify(deductions),
+      ...(keepSecurity ? { keepSecurity: 'true' } : {}),
+    }),
   settle: (tenantId, body) => mutate('post', `/deposits/tenant/${tenantId}/settle`, body, 'deposit'),
+  adjustRequests: (params) => getList('/deposits/adjust-requests', params, 'requests'),
+  approveAdjust: (id, body = {}) => mutate('post', `/deposits/adjust-requests/${id}/approve`, body),
+  declineAdjust: (id, reason) => mutate('post', `/deposits/adjust-requests/${id}/decline`, { reason }, 'request'),
+  addProof: (depositId, file) => upload(`/deposits/${depositId}/proof`, 'PROOF', file),
+  proofUrl: (depositId) => `${apiClient.defaults.baseURL}/deposits/${depositId}/proof`,
 }
 
 // Uploads one file with its kind. The browser sets the multipart boundary itself.
@@ -447,10 +463,18 @@ export const residentApi = {
   tenancy: () => get('/me/tenancy'),
   giveNotice: (body) => mutate('post', '/me/notice', body),
   withdrawNotice: () => mutate('post', '/me/notice/withdraw', {}),
+  securityAdjust: () => get('/me/security-adjust'),
+  applySecurityAdjust: (body = {}) => mutate('post', '/me/security-adjust', body),
+  withdrawSecurityAdjust: (id) => mutate('post', `/me/security-adjust/${id}/withdraw`, {}),
   foodMenu: () => get('/me/food-menu'),
   extension: () => get('/me/extension'),
   askExtension: (body) => mutate('post', '/me/extension', body),
   withdrawExtension: () => apiClient.delete('/me/extension').then((r) => pickData(unwrap(r))),
+}
+
+export const organizationApi = {
+  get: () => get('/auth/organization', undefined, 'organization'),
+  save: (body) => mutate('patch', '/auth/organization', body, 'organization'),
 }
 
 // The picture a resident chooses for their own account.

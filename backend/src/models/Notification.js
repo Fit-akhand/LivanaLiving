@@ -59,6 +59,10 @@ const notificationSchema = new mongoose.Schema(
         'GUEST_REQUEST',
         'GUEST_DECIDED',
 
+        'SECURITY_ADJUST_REQUEST',
+        'SECURITY_ADJUST_APPROVED',
+        'SECURITY_ADJUST_DECLINED',
+
         'GENERAL',
       ],
       default: 'GENERAL',

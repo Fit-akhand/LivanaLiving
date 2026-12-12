@@ -1,47 +1,57 @@
-// "Add to home screen": once added, the site opens like an app. Android can install it with one tap; an iPhone needs
-// Share, then Add to Home Screen. Shown on phones only, never inside the installed app, and it can be dismissed.
+// "Use as an app": shown on the sign-in page unless the app is already installed. Where the browser offers
+// to install, the button opens that; otherwise it shows the steps.
 import { useEffect, useState } from 'react'
-import { Download, Share, X } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { Button } from './index'
 
-const KEY = 'livana-install-tip'
-const read = () => { try { return localStorage.getItem(KEY) === 'closed' } catch { return false } }
-const remember = () => { try { localStorage.setItem(KEY, 'closed') } catch { /* storage unavailable */ } }
+// The browser may offer before this box is on screen, so the offer is kept as soon as the app loads.
+let offer = null
+const listeners = new Set()
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault()
+    offer = event
+    listeners.forEach((tell) => tell(event))
+  })
+}
 
 export function InstallTip({ className = '' }) {
-  const [closed, setClosed] = useState(read)
-  const [prompt, setPrompt] = useState(null)
+  const [prompt, setPrompt] = useState(offer)
+  const [steps, setSteps] = useState(false)
+  const [done, setDone] = useState(false)
   useEffect(() => {
-    const ask = (event) => { event.preventDefault(); setPrompt(event) }
-    window.addEventListener('beforeinstallprompt', ask)
-    return () => window.removeEventListener('beforeinstallprompt', ask)
+    listeners.add(setPrompt)
+    const installed = () => setDone(true)
+    window.addEventListener('appinstalled', installed)
+    return () => { listeners.delete(setPrompt); window.removeEventListener('appinstalled', installed) }
   }, [])
 
-  const installed = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone)
-  const phone = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-  if (closed || installed || !phone) return null
-  const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+  const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone)
+  if (done || standalone) return null
+  const iphone = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent)
 
-  const close = () => { remember(); setClosed(true) }
   const install = async () => {
-    if (!prompt) return
+    if (!prompt) return setSteps(true)
     prompt.prompt()
     await prompt.userChoice.catch(() => null)
+    offer = null
     setPrompt(null)
-    close()
+    return undefined
   }
 
   return (
-    <div className={`flex items-center gap-2.5 rounded-2xl border border-line bg-card px-3 py-2.5 text-xs shadow-[var(--ll-shadow)] sm:items-start sm:gap-3 sm:p-3.5 sm:text-sm ${className}`} role="note">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand sm:h-9 sm:w-9" aria-hidden="true">{iphone ? <Share size={16} /> : <Download size={16} />}</span>
+    <div className={`flex items-start gap-3 rounded-2xl border border-line bg-card px-3.5 py-3 text-sm shadow-[var(--ll-shadow)] ${className}`} role="note">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Download size={16} /></span>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold text-ink-950">Keep Livana Living on your phone</p>
-        <p className="mt-0.5 leading-snug text-ink-600">
-          {iphone ? 'Tap Share → “Add to Home Screen” to open like an app.' : prompt ? 'Add to your home screen to open full screen.' : 'Open menu (⋮) → “Install app” or “Add to Home screen”.'}
-        </p>
-        {prompt ? <Button size="sm" className="mt-1.5" onClick={install}>Add to home screen</Button> : null}
+        <p className="font-semibold text-ink-950">Use Livana Living as an app</p>
+        <p className="mt-0.5 leading-snug text-ink-600">Open it from your home screen, full screen.</p>
+        <Button type="button" size="sm" className="mt-2" onClick={install}>Download app</Button>
+        {steps ? (
+          <p className="mt-2 leading-snug text-ink-700" role="status">
+            {iphone ? 'On iPhone: open this page in Safari, tap Share, then “Add to Home Screen”.' : 'Open the browser menu (⋮), then tap “Install app” or “Add to Home screen”.'}
+          </p>
+        ) : null}
       </div>
-      <button type="button" onClick={close} aria-label="Hide this tip" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-ink-50 hover:text-ink-950"><X size={15} /></button>
     </div>
   )
 }

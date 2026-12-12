@@ -27,7 +27,10 @@ export const createRentPlanSchema = z.object({
     })
     .int()
     .min(1)
-    .max(28),
+    .max(28)
+    .optional(),
+
+  cycle: z.enum(['1 to 7', '15 to 20', '1_TO_7', '15_TO_20']).optional(),
 
   startDate: z.coerce.date({
     message: 'Enter a valid start date',

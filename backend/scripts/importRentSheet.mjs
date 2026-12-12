@@ -160,7 +160,7 @@ for (const [roomNo, slots] of rooms) {
     for (const [part, value, method, note] of [['company', slot.paidParts.company, 'UPI', null], ['cash', slot.paidParts.cash, 'CASH', null], ['rishabh', slot.paidParts.rishabh, 'CASH', 'Collected by the manager (Rishabh)'], ['adjust', slot.paidParts.adjust, 'CASH', 'Adjusted from security deposit'], ['advance', slot.paidParts.advance, 'CASH', 'Advance rent (from sheet)']]) {
       if (value <= 0) continue
       payments += 1
-      await M.Payment.create({ organization: org._id, property: property._id, tenant: tenant._id, rentDue: due._id, amount: value, method, status: 'VERIFIED', transactionReference: method === 'UPI' && slot.utr && !/cash/i.test(slot.utr) ? slot.utr : null, paymentDate: when, recordedBy: owner._id, verifiedBy: owner._id, verifiedAt: when, receiptNumber: `IMP-${payments}`, ...(note ? { note } : {}) })
+      await M.Payment.create({ organization: org._id, property: property._id, tenant: tenant._id, rentDue: due._id, amount: value, method, status: 'VERIFIED', transactionReference: method === 'UPI' && slot.utr && !/cash/i.test(slot.utr) ? slot.utr : null, paymentDate: when, recordedBy: owner._id, verifiedBy: owner._id, verifiedAt: when, receiptNumber: `IMP-${payments}`, ...(note ? { notes: note } : {}) })
     }
   }
 }

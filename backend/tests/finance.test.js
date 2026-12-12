@@ -2,7 +2,7 @@ import test from 'node:test'
 import crypto from 'node:crypto'
 import assert from 'node:assert/strict'
 import { computeLateFee } from '../src/services/lateFeeCalculator.js'
-import { buildSettlement } from '../src/services/depositService.js'
+import { buildSettlement, mustForfeit } from '../src/services/depositService.js'
 import { verifyCheckoutSignature, verifyWebhookSignature } from '../src/services/gatewayService.js'
 
 test('computeLateFee', async (t) => {
@@ -59,6 +59,23 @@ test('buildSettlement', async (t) => {
     const r = buildSettlement({ depositAmount: 5000, dues: [], deductions: [{ reason: 'Damage', amount: 8000 }] })
     assert.equal(r.refundAmount, 0)
     assert.equal(r.stillOwed, 3000)
+  })
+
+  await t.test('forfeits the entire security on short notice unless waived, and keeps unpaid rent owed', () => {
+    assert.equal(mustForfeit({ noticeShortDays: 10 }, false), true)
+    assert.equal(mustForfeit({ noticeShortDays: 10 }, true), false)
+    assert.equal(mustForfeit({ noticeShortDays: 0 }, false), false)
+
+    const forfeited = buildSettlement({
+      depositAmount: 20000,
+      dues: [due('a', '2026-10', 9000, 0, '05')],
+      deductions: [{ reason: 'Cleaning', amount: 1500 }],
+      forfeit: true,
+    })
+    assert.equal(forfeited.forfeited, 20000)
+    assert.equal(forfeited.refundAmount, 0)
+    assert.equal(forfeited.rentAdjusted, 0)
+    assert.equal(forfeited.stillOwed, 10500)
   })
 })
 

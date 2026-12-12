@@ -22,7 +22,7 @@ export const getRoomMap = async ({ user, propertyId }) => {
   const ids = propertyId ? [String(propertyId)] : allowed
 
   const may = async (permissions) => new Set((await accessiblePropertyIds(user, permissions)).map(String))
-  const [seesPeople, seesBookings, seesMoney, addsRooms, removesRooms, editsRooms] = await Promise.all([
+  const [seesPeople, seesBookings, seesMoney, addsRooms, removesRooms, editsRooms, addsTenants, addsAllocations, addsDues] = await Promise.all([
     may([PERMISSIONS.VIEW_TENANTS, PERMISSIONS.VIEW_ALLOCATIONS]),
     may([PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS]),
     may([PERMISSIONS.VIEW_DUES, PERMISSIONS.VIEW_PAYMENTS]),
@@ -30,6 +30,9 @@ export const getRoomMap = async ({ user, propertyId }) => {
     user.role === 'STAFF' ? new Set() : may(PERMISSIONS.ADD_ROOMS),
     may(PERMISSIONS.REMOVE_ROOMS),
     may(PERMISSIONS.EDIT_ROOMS),
+    may(PERMISSIONS.ADD_TENANTS),
+    may(PERMISSIONS.ADD_ALLOCATIONS),
+    may(PERMISSIONS.ADD_DUES),
   ])
 
   const scope = { organization: user.organization, property: { $in: ids } }
@@ -98,6 +101,10 @@ export const getRoomMap = async ({ user, propertyId }) => {
       canAddRooms: addsRooms.has(String(property._id)),
       canRemoveRooms: removesRooms.has(String(property._id)),
       canEditRooms: editsRooms.has(String(property._id)),
+      canAddResidents:
+        addsTenants.has(String(property._id)) &&
+        addsAllocations.has(String(property._id)) &&
+        addsDues.has(String(property._id)),
       floors: [...floors.entries()].sort(([a], [b]) => a - b).map(([floor, list]) => ({ floor, rooms: list })),
     }
   })

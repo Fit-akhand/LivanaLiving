@@ -9,6 +9,7 @@ import { toast } from '../../store/toastStore'
 import { Button, Card, EmptyState, ErrorState, Input, TableSkeleton } from '../../components/ui'
 import { Modal } from '../../components/modals/Modal'
 import { ShiftRoomModal } from '../../components/money/ShiftRoomModal'
+import { AddResidentModal } from '../../components/people/AddResidentModal'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
@@ -174,7 +175,7 @@ function RoomTile({ room, onOpen, onTip }) {
 // Someone is on the bed, or waiting for it.
 const taken = (bed) => bed.booked || ['OCCUPIED', 'VACATING', 'BOOKED'].includes(bed.state)
 
-function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit }) {
+function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit, onAddResident }) {
   const user = useAuthStore((s) => s.user)
   const refresh = useRefreshRooms()
   const [shifting, setShifting] = useState(null)
@@ -246,7 +247,12 @@ function RoomModal({ selection, onClose, onAddBed, onBedDeleted, onEdit }) {
               {bed.resident ? <Link to={`/tenants/${bed.resident._id}`}><Button size="sm" variant="secondary">View resident</Button></Link> : null}
               {bed.resident && ['OCCUPIED', 'VACATING'].includes(bed.state) && can(user, PERMISSIONS.EDIT_ALLOCATIONS) ? <Button size="sm" variant="secondary" onClick={() => setShifting({ tenant: bed.resident, bedId: bed._id })}>Shift bed</Button> : null}
               {bed.booking ? <Link to={`/bookings/${bed.booking._id}`}><Button size="sm" variant="secondary">Open booking</Button></Link> : null}
-              {bed.bookable && can(user, PERMISSIONS.MANAGE_BOOKINGS) ? <Link to={bookLink(bed)}><Button size="sm">{bed.state === 'VACATING' ? 'Book from that date' : 'Book / Move in'}</Button></Link> : null}
+              {bed.state === 'VACANT' && !bed.booked && room.status === 'ACTIVE' && property.canAddResidents ? (
+                <Button size="sm" onClick={() => onAddResident(bed)}>
+                  Add resident
+                </Button>
+              ) : null}
+              {bed.bookable && can(user, PERMISSIONS.MANAGE_BOOKINGS) ? <Link to={bookLink(bed)}><Button size="sm" variant={bed.state === 'VACANT' && property.canAddResidents ? 'secondary' : 'primary'}>{bed.state === 'VACATING' ? 'Book from that date' : 'Book / Move in'}</Button></Link> : null}
               {can(user, PERMISSIONS.EDIT_ROOMS) ? <Link to={`/beds/${bed._id}`}><Button size="sm" variant="ghost">Bed settings</Button></Link> : null}
               {property.canRemoveRooms && !taken(bed) ? <Button size="sm" variant="ghost" className="text-danger" disabled={dropBed.isPending} onClick={() => { if (window.confirm(`Delete bed ${bed.bedNumber} of room ${room.roomNumber}? This cannot be undone.`)) dropBed.mutate(bed) }}><Trash2 size={14} /> Delete</Button> : null}
             </div>
@@ -276,7 +282,7 @@ export function RoomMap({ propertyId }) {
   const [search, setSearch] = useState('')
   const [tip, setTip] = useState(null)
   const [selection, setSelection] = useState(null)
-  // The forms: { type: 'FLOOR' } | { type: 'ROOM', property, floor } | { type: 'BED' | 'EDIT', room }
+  // The forms: { type: 'FLOOR' } | { type: 'ROOM', property, floor } | { type: 'BED' | 'EDIT', room } | { type: 'RESIDENT', property, room, bed }
   const [adding, setAdding] = useState(null)
   const refresh = useRefreshRooms()
   const dropFloor = useMutation({
@@ -433,11 +439,31 @@ export function RoomMap({ propertyId }) {
       })}
       {(filtering ? !properties.some((p) => p.floors.some((f) => f.rooms.some((r) => matches(r) && (!only || r.beds.some((b) => b.state === only))))) : !addable.length && !total) ? <EmptyState title="No rooms to show" description={filtering ? 'Change the filter or search.' : 'Rooms and beds will appear here.'} /> : null}
       <Tooltip tip={tip} />
-      <RoomModal selection={selection} onClose={() => setSelection(null)} onEdit={(room) => { setSelection(null); setAdding({ type: 'EDIT', room }) }} onBedDeleted={(id) => setSelection((s) => s && { ...s, room: { ...s.room, beds: s.room.beds.filter((b) => b._id !== id) } })} onAddBed={(room) => { setSelection(null); setAdding({ type: 'BED', room }) }} />
+      <RoomModal
+        selection={selection}
+        onClose={() => setSelection(null)}
+        onEdit={(room) => { setSelection(null); setAdding({ type: 'EDIT', room }) }}
+        onBedDeleted={(id) => setSelection((s) => s && { ...s, room: { ...s.room, beds: s.room.beds.filter((b) => b._id !== id) } })}
+        onAddBed={(room) => { setSelection(null); setAdding({ type: 'BED', room }) }}
+        onAddResident={(bed) => {
+          const current = selection
+          setSelection(null)
+          if (current) setAdding({ type: 'RESIDENT', property: current.property, room: current.room, bed })
+        }}
+      />
       {adding?.type === 'FLOOR' ? <AddFloorModal properties={addable} onClose={() => setAdding(null)} /> : null}
       {adding?.type === 'ROOM' ? <AddRoomModal property={adding.property} floor={adding.floor} onClose={() => setAdding(null)} /> : null}
       {adding?.type === 'BED' ? <AddBedModal room={adding.room} onClose={() => setAdding(null)} /> : null}
       {adding?.type === 'EDIT' ? <EditRoomModal room={adding.room} onClose={() => setAdding(null)} /> : null}
+      {adding?.type === 'RESIDENT' ? (
+        <AddResidentModal
+          open
+          property={adding.property}
+          room={adding.room}
+          bed={adding.bed}
+          onClose={() => setAdding(null)}
+        />
+      ) : null}
     </div>
   )
 }

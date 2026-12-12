@@ -2,18 +2,25 @@ import Deposit from '../models/Deposit.js'
 import Tenant from '../models/Tenant.js'
 import RentDue from '../models/RentDue.js'
 import Payment from '../models/Payment.js'
-import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
+import { checkPropertyAccess } from './tenantService.js'
 import { nextReceiptNumber } from './receiptNumber.js'
 import { useAdvances } from './advanceService.js'
+import { isPhoto } from '../utils/photoCheck.js'
+import { deleteKycFile, saveKycFile } from './kycStorage.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
 const pad = (n) => String(n).padStart(2, '0')
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
 
+export const remainingDepositOf = (deposit) => Math.max(0, Number(deposit?.amount || 0) - Number(deposit?.adjusted || 0))
+
+export const mustForfeit = (tenant, keepSecurity = false) =>
+  Boolean(Number(tenant?.noticeShortDays || 0) > 0 && !keepSecurity)
+
 // Owners may do everything. Managers need the tenant permission on the property.
-const assertAccess = async (user, propertyId, write) => {
+export const assertDepositAccess = async (user, propertyId, write) => {
   if (!user.organization) throw fail('User is not associated with an organization.')
   if (user.role === 'BUSINESS_OWNER') return
   if (user.role === 'PROPERTY_MANAGER') {
@@ -32,33 +39,98 @@ const loadTenant = async (user, tenantId) => {
 export const listDeposits = async ({ user, propertyId }) => {
   if (!user.organization) throw fail('User is not associated with an organization.')
   const filter = { organization: user.organization }
-  if (propertyId) { await assertAccess(user, propertyId, false); filter.property = propertyId }
+  if (propertyId) { await assertDepositAccess(user, propertyId, false); filter.property = propertyId }
   else if (user.role !== 'BUSINESS_OWNER') {
     const rows = await PropertyManagerAssignment.find({ manager: user._id, status: 'ACTIVE', permissions: PERMISSIONS.VIEW_TENANTS }).select('property')
     filter.property = { $in: rows.map((r) => r.property) }
   }
-  return Deposit.find(filter).populate('tenant', 'name phone status').populate('property', 'name').sort({ createdAt: -1 })
+  return Deposit.find(filter).populate('tenant', 'name phone status noticeShortDays').populate('property', 'name').sort({ createdAt: -1 })
 }
 
 export const getTenantDeposit = async ({ user, tenantId }) => {
   const tenant = await loadTenant(user, tenantId)
-  await assertAccess(user, tenant.property, false)
+  await assertDepositAccess(user, tenant.property, false)
   return Deposit.findOne({ tenant: tenantId })
 }
 
 export const saveDeposit = async ({ user, tenantId, data }) => {
   const tenant = await loadTenant(user, tenantId)
-  await assertAccess(user, tenant.property, true)
+  await assertDepositAccess(user, tenant.property, true)
   const existing = await Deposit.findOne({ tenant: tenantId })
   if (existing?.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
-  if (existing) { Object.assign(existing, data); await existing.save(); return existing }
+  if (existing) {
+    if (data.amount < (existing.adjusted || 0)) {
+      throw fail(`₹${existing.adjusted} of this deposit has already been adjusted towards rent.`, 400)
+    }
+    Object.assign(existing, data)
+    await existing.save()
+    return existing
+  }
   return Deposit.create({ ...data, organization: user.organization, property: tenant.property, tenant: tenantId, recordedBy: user._id })
 }
 
+export const saveDepositProof = async ({ user, depositId, file }) => {
+  const deposit = await Deposit.findOne({ _id: depositId, organization: user.organization }).select('+proof')
+  if (!deposit) throw fail('Deposit not found.', 404)
+  await checkPropertyAccess({
+    user,
+    propertyId: deposit.property,
+    permission: [PERMISSIONS.EDIT_TENANTS, PERMISSIONS.ADD_TENANTS, PERMISSIONS.COLLECT_RENT],
+  })
+  if (!file) throw fail('Choose an image file to upload.')
+  if (!isPhoto(file.buffer, file.mimetype)) throw fail('Upload a JPG, PNG or WEBP picture.')
+
+  const saved = await saveKycFile({
+    organization: user.organization,
+    tenantId: deposit.tenant,
+    buffer: file.buffer,
+    mimeType: file.mimetype,
+  })
+  const old = deposit.proof?.storage ? (typeof deposit.proof.toObject === 'function' ? deposit.proof.toObject() : deposit.proof) : null
+  deposit.proof = { ...saved, mimeType: file.mimetype, uploadedAt: new Date() }
+  deposit.hasProof = true
+  await deposit.save()
+  if (old) await deleteKycFile(old).catch(() => {})
+  return { hasProof: true }
+}
+
+export const findDepositProof = async ({ user, depositId }) => {
+  const deposit = await Deposit.findOne({ _id: depositId, organization: user.organization }).select('+proof')
+  if (!deposit) throw fail('Deposit not found.', 404)
+  if (user.role === 'TENANT') {
+    const mine = await Tenant.findOne({ _id: deposit.tenant, user: user._id }).select('_id').lean()
+    if (!mine) throw fail('You cannot view this receipt.', 403)
+  } else {
+    await checkPropertyAccess({
+      user,
+      propertyId: deposit.property,
+      permission: [PERMISSIONS.VIEW_TENANTS, PERMISSIONS.VIEW_PAYMENTS, PERMISSIONS.COLLECT_RENT],
+    })
+  }
+  if (!deposit.proof?.storage) throw fail('No security deposit proof uploaded.', 404)
+  return deposit.proof
+}
+
 // What would happen if the tenant were settled now. Dues are taken from the deposit, oldest first.
-export const buildSettlement = ({ depositAmount, dues, deductions = [] }) => {
+// When `forfeit` is true (short notice, not waived), the whole remaining security is forfeited:
+// refund is 0 and any unpaid rent or deductions remain owed.
+export const buildSettlement = ({ depositAmount, dues, deductions = [], forfeit = false }) => {
   const deductionsTotal = deductions.reduce((t, d) => t + d.amount, 0)
   const sorted = [...dues].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+  const unpaidRent = sorted.reduce((t, d) => t + (d.amount - d.paidAmount), 0)
+
+  if (forfeit) {
+    return {
+      deductionsTotal,
+      unpaidRent,
+      rentAdjusted: 0,
+      adjustments: [],
+      forfeited: Math.max(0, depositAmount),
+      refundAmount: 0,
+      stillOwed: deductionsTotal + unpaidRent,
+    }
+  }
+
   let available = depositAmount
   const adjustments = []
 
@@ -71,27 +143,37 @@ export const buildSettlement = ({ depositAmount, dues, deductions = [] }) => {
     available -= take
   }
 
-  const unpaidRent = sorted.reduce((t, d) => t + (d.amount - d.paidAmount), 0)
   const rentAdjusted = adjustments.reduce((t, a) => t + a.amount, 0)
   const stillOwed = Math.max(0, deductionsTotal - depositAmount) + Math.max(0, unpaidRent - rentAdjusted)
-  return { deductionsTotal, unpaidRent, rentAdjusted, adjustments, refundAmount: Math.max(0, available), stillOwed }
+  return { deductionsTotal, unpaidRent, rentAdjusted, adjustments, forfeited: 0, refundAmount: Math.max(0, available), stillOwed }
 }
 
-const openDues = (organization, tenantId) =>
+export const openDuesForSettlement = (organization, tenantId) =>
   RentDue.find({ organization, tenant: tenantId, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).sort({ dueDate: 1 })
 
-export const previewSettlement = async ({ user, tenantId, deductions = [] }) => {
+export const previewSettlement = async ({ user, tenantId, deductions = [], keepSecurity = false }) => {
   const tenant = await loadTenant(user, tenantId)
-  await assertAccess(user, tenant.property, false)
+  await assertDepositAccess(user, tenant.property, false)
   const deposit = await Deposit.findOne({ tenant: tenantId })
   if (!deposit) throw fail('No security deposit is recorded for this tenant.', 404)
-  const dues = await openDues(user.organization, tenantId)
-  return { tenant: { _id: tenant._id, name: tenant.name, status: tenant.status }, deposit, dues, ...buildSettlement({ depositAmount: deposit.amount, dues, deductions }) }
+  const dues = await openDuesForSettlement(user.organization, tenantId)
+  const depositAmount = remainingDepositOf(deposit)
+  const forfeit = mustForfeit(tenant, keepSecurity)
+  return {
+    tenant: { _id: tenant._id, name: tenant.name, status: tenant.status, noticeShortDays: tenant.noticeShortDays || 0 },
+    deposit,
+    depositAmount,
+    shortNotice: (tenant.noticeShortDays || 0) > 0,
+    forfeit,
+    keepSecurity: Boolean(keepSecurity),
+    dues,
+    ...buildSettlement({ depositAmount, dues, deductions, forfeit }),
+  }
 }
 
-export const settleDeposit = async ({ user, tenantId, deductions = [], refundMethod, settledOn }) => {
+export const settleDeposit = async ({ user, tenantId, deductions = [], refundMethod, settledOn, keepSecurity = false }) => {
   const tenant = await loadTenant(user, tenantId)
-  await assertAccess(user, tenant.property, true)
+  await assertDepositAccess(user, tenant.property, true)
   if (tenant.status === 'ACTIVE') throw fail('Start the notice period (or move the tenant out) before settling the deposit.', 409)
 
   const deposit = await Deposit.findOne({ tenant: tenantId })
@@ -100,8 +182,10 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
 
   // An advance still held pays unpaid rent before the deposit is touched.
   await useAdvances(user.organization, [tenantId])
-  const dues = await openDues(user.organization, tenantId)
-  const result = buildSettlement({ depositAmount: deposit.amount, dues, deductions })
+  const dues = await openDuesForSettlement(user.organization, tenantId)
+  const depositAmount = remainingDepositOf(deposit)
+  const forfeit = mustForfeit(tenant, keepSecurity)
+  const result = buildSettlement({ depositAmount, dues, deductions, forfeit })
 
   // Rent paid out of the deposit is recorded as a normal verified payment, so dues, receipts and reports stay right.
   for (const adj of result.adjustments) {
@@ -118,9 +202,15 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
 
   deposit.status = 'SETTLED'
   deposit.settlement = {
-    settledOn: settledOn || todayText(), rentAdjusted: result.rentAdjusted, deductions, deductionsTotal: result.deductionsTotal,
-    refundAmount: result.refundAmount, refundMethod: result.refundAmount > 0 ? refundMethod || 'CASH' : null,
-    stillOwed: result.stillOwed, settledBy: user._id,
+    settledOn: settledOn || todayText(),
+    rentAdjusted: result.rentAdjusted,
+    forfeited: result.forfeited || 0,
+    deductions,
+    deductionsTotal: result.deductionsTotal,
+    refundAmount: result.refundAmount,
+    refundMethod: result.refundAmount > 0 ? refundMethod || 'CASH' : null,
+    stillOwed: result.stillOwed,
+    settledBy: user._id,
   }
   await deposit.save()
   return deposit

@@ -2,8 +2,8 @@ import { SupportAccess } from '../../components/support/SupportAccess'
 import { ROLES } from '../../config/permissions'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { propertyApi } from '../../services/apis'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { organizationApi, propertyApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
@@ -42,8 +42,8 @@ export function PropertyFormPage({ mode }) {
   const mutation = useMutation({
     mutationFn: (body) => (mode === 'edit' ? propertyApi.update(propertyId, body) : propertyApi.create(body)),
     onSuccess: (property) => {
-      toast.success(mode === 'edit' ? 'Property updated successfully.' : 'Property created successfully.')
-      navigate(`/properties/${property._id || propertyId}`)
+      toast.success(mode === 'edit' ? 'Property updated successfully.' : 'Property created. Map its floors and rooms, then add residents bed by bed.')
+      navigate(mode === 'edit' ? `/properties/${property._id || propertyId}` : `/properties/${property._id || propertyId}?tab=rooms`)
     },
     onError: (err) => {
       setErrors(fieldErrors(err))
@@ -111,6 +111,25 @@ function Item({ label, value }) {
 
 export function OrganizationPage() {
   const user = useAuthStore((s) => s.user)
+  const qc = useQueryClient()
+  const isOwner = user?.role === ROLES.BUSINESS_OWNER && !user.isSupport && !user.support
+  const orgQuery = useQuery({
+    queryKey: ['organization'],
+    queryFn: organizationApi.get,
+    enabled: user?.role === ROLES.BUSINESS_OWNER,
+  })
+  const [email, setEmail] = useState(null)
+  const currentEmail = email ?? (orgQuery.data?.email ?? '')
+  const saveOrg = useMutation({
+    mutationFn: () => organizationApi.save({ email: currentEmail.trim() }),
+    onSuccess: () => {
+      toast.success('Organization email saved.')
+      setEmail(null)
+      qc.invalidateQueries({ queryKey: ['organization'] })
+    },
+    onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
+  })
+
   return (
     <div>
       <PageHeader
@@ -120,14 +139,32 @@ export function OrganizationPage() {
       <Card className="p-6">
         <dl className="grid gap-4 sm:grid-cols-2">
           <Item label="Signed-in owner" value={user?.name} />
-          <Item label="Email" value={user?.email || '—'} />
+          <Item label="Owner email" value={user?.email || '—'} />
           <Item label="Phone" value={user?.phone} />
           <Item label="Organization ID" value={String(user?.organization || '—')} />
           <Item label="Role" value={user?.role?.replaceAll('_', ' ')} />
           <Item label="Status" value={user?.status} />
         </dl>
+        {isOwner ? (
+          <form
+            className="mt-6 flex flex-wrap items-end gap-3 border-t border-line pt-5"
+            onSubmit={(e) => { e.preventDefault(); saveOrg.mutate() }}
+          >
+            <div className="min-w-[240px] flex-1">
+              <Field label="Organization contact email" hint="Shown to residents for move-out notice emails (falls back to owner email if empty).">
+                <Input
+                  type="email"
+                  placeholder={user?.email || 'management@company.com'}
+                  value={currentEmail}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </Field>
+            </div>
+            <Button type="submit" loading={saveOrg.isPending}>Save email</Button>
+          </form>
+        ) : null}
       </Card>
-      {user?.role === ROLES.BUSINESS_OWNER && !user.isSupport && !user.support ? <SupportAccess /> : null}
+      {isOwner ? <SupportAccess /> : null}
     </div>
   )
 }

@@ -141,7 +141,9 @@ function CurrentResidents({ propertyId, version, onChanged }) {
 }
 
 const describe = (value) =>
-  value.monthlyRent !== undefined
+  value.billingMonth
+    ? `${value.billingMonth.split('-').reverse().join('/')} ${formatINR(value.amount)}${value.note ? ` (${value.note})` : ''}`
+    : value.monthlyRent !== undefined
     ? formatINR(value.monthlyRent)
     : [value.monthlyPrice ? formatINR(value.monthlyPrice) : 'no price', `deposit ${value.deposit === null ? 'not given' : formatINR(value.deposit)}`, `${value.facilities?.length || 0} facilities`].join(', ')
 

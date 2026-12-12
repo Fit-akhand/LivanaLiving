@@ -10,7 +10,7 @@ const priceChangeSchema = new mongoose.Schema(
     property: { type: ObjectId, ref: 'Property', required: true },
     room: { type: ObjectId, ref: 'Room', default: null },
     roomNumber: { type: String, default: null },
-    kind: { type: String, enum: ['PROPERTY', 'ROOM', 'RESIDENT_RENT'], required: true },
+    kind: { type: String, enum: ['PROPERTY', 'ROOM', 'RESIDENT_RENT', 'DUE_ADJUSTMENT', 'TENANT', 'RENT'], required: true },
     tenant: { type: ObjectId, ref: 'Tenant', default: null },
     tenantName: { type: String, default: null },
     before: { type: Mixed, required: true },

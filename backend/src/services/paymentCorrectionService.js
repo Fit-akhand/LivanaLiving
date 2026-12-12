@@ -7,9 +7,10 @@ import RentDue from '../models/RentDue.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { dueStatusFor } from '../utils/dueState.js'
 import { todayInIndia } from '../utils/passRules.js'
-import { DEPOSIT_ADJUSTED_NOTE } from './monthlyCollection.js'
+import { isDepositAdjusted } from './monthlyCollection.js'
 import { useAdvances } from './advanceService.js'
 import { accessiblePropertyIds, createError } from './access.js'
+import { referenceUsedByOther } from '../utils/transactionReferences.js'
 
 const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`
 
@@ -17,7 +18,7 @@ const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`
 export const uncorrectable = (payment) => {
   if (payment.advance) return 'This rent was paid from an advance. Change the advance instead.'
   if (payment.method === 'ONLINE') return 'A bank transfer or online payment cannot be changed here. Reject it and record it again.'
-  if (payment.notes === DEPOSIT_ADJUSTED_NOTE) return 'Rent taken from the security deposit cannot be changed here.'
+  if (isDepositAdjusted(payment.notes)) return 'Rent taken from the security deposit cannot be changed here.'
   if (payment.status === 'REJECTED') return 'A rejected payment cannot be changed.'
   return null
 }
@@ -47,7 +48,7 @@ export const correctPayment = async ({ user, paymentId, data }) => {
       const paymentDate = data.paymentDate ? new Date(`${data.paymentDate}T00:00:00+05:30`) : payment.paymentDate
       const reference = data.transactionReference === undefined ? payment.transactionReference : data.transactionReference || null
       if (method === 'UPI' && reference && reference !== payment.transactionReference
-        && (await Payment.exists({ organization: user.organization, _id: { $ne: payment._id }, transactionReference: reference, status: { $in: ['PENDING', 'VERIFIED'] } }))) {
+        && (await referenceUsedByOther({ organization: user.organization, reference, tenantId: payment.tenant }))) {
         throw createError('A payment with this transaction reference already exists.', 409)
       }
 
