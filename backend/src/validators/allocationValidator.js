@@ -62,6 +62,7 @@ export const addExistingResidentSchema = z
     security: z
       .object({
         amount: rupees,
+        agreed: rupees.optional(),
         agreedAmount: rupees.optional(),
         receivedOn: dateText.optional(),
         method: z.enum(MONEY_METHODS).optional().default('CASH'),

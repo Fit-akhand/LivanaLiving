@@ -315,7 +315,7 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
       400
     )
 
-    // Refuses rent paid greater than rent * months up to this month (2 * 11000 = 22000)
+    // Refuses more than the months up to now plus 12 months of advance (22000 + 132000 = 154000)
     assert.equal(
       (
         await call('manager', 'POST', '/allocations/existing', {
@@ -326,7 +326,7 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
           moveInDate: shiftDay,
           monthlyRent: 11000,
           makeAgreement: false,
-          rent: { mode: 'PAID', fromMonth: prevMonth, amount: 25000, paymentDate: shiftDay, method: 'CASH' },
+          rent: { mode: 'PAID', fromMonth: prevMonth, amount: 160000, paymentDate: shiftDay, method: 'CASH' },
         })
       ).status,
       400

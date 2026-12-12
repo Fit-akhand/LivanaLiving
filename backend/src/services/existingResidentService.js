@@ -19,6 +19,7 @@ import { dayOf, localPhone } from './bookingService.js'
 import { lastFour } from './kycService.js'
 import { deleteKycFile, saveKycFile } from './kycStorage.js'
 import { verifyPayment } from './paymentService.js'
+import { MAX_ADVANCE_MONTHS, mayHandle, monthAfter, recordAdvance } from './advanceService.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 
@@ -72,6 +73,8 @@ export const addExistingResident = async ({ user, data }) => {
   if (!bed) throw createError('Bed not found.', 404)
 
   const securityAmount = Number(data.security?.amount || 0)
+  const fullSecurity = Number(data.security?.agreed ?? data.security?.agreedAmount ?? securityAmount)
+  if (securityAmount > 0 && fullSecurity < securityAmount) throw createError('The full security agreed cannot be less than the security received.', 400)
   const rentAmount = data.rent.mode === 'PAID' ? Number(data.rent.amount || 0) : 0
   await assertCanAddExisting(user, bed.property, securityAmount + rentAmount > 0)
 
@@ -104,13 +107,18 @@ export const addExistingResident = async ({ user, data }) => {
     throw createError('Rent bills can only be generated up to 36 months back.', 400)
   }
 
+  // Months from the chosen month up to this month are paid first. Anything above that is advance rent.
+  const maxPayable = data.monthlyRent * months.length
+  const advanceAmount = Math.max(0, rentAmount - maxPayable)
+  const rentForMonths = rentAmount - advanceAmount
+  const paymentMethod = data.rent.method || 'CASH'
   if (data.rent.mode === 'PAID') {
-    const maxPayable = data.monthlyRent * months.length
-    if (rentAmount > maxPayable) {
-      throw createError(
-        `Amount paid cannot exceed ₹${maxPayable.toLocaleString('en-IN')} (${months.length} month${months.length === 1 ? '' : 's'} up to ${currentMonth}). Take any extra as advance rent.`,
-        400
-      )
+    if (advanceAmount > data.monthlyRent * MAX_ADVANCE_MONTHS) {
+      throw createError(`Advance rent can be at most ${MAX_ADVANCE_MONTHS} months of rent. The most you can enter here is ₹${(maxPayable + data.monthlyRent * MAX_ADVANCE_MONTHS).toLocaleString('en-IN')}.`, 400)
+    }
+    if (advanceAmount > 0) {
+      if (!(await mayHandle(user, bed.property))) throw createError('Only the owner or a manager who can verify payments can take advance rent.', 403)
+      if (paymentMethod === 'UPI' && !data.rent.reference?.trim()) throw createError('Enter the UTR for the advance rent.', 400)
     }
     if (data.rent.paymentDate && data.rent.paymentDate > today) {
       throw createError('Rent payment date cannot be in the future.', 400)
@@ -247,7 +255,7 @@ export const addExistingResident = async ({ user, data }) => {
       deposit = await Deposit.create({
         ...owner,
         amount: securityAmount,
-        agreedAmount: data.security.agreedAmount ?? securityAmount,
+        agreedAmount: fullSecurity,
         receivedOn: secDate,
         method: secMethod,
         receipts: [
@@ -266,8 +274,8 @@ export const addExistingResident = async ({ user, data }) => {
       undo.push(() => Deposit.deleteOne({ _id: deposit._id }))
     }
 
-    if (data.rent.mode === 'PAID' && rentAmount > 0) {
-      let remaining = rentAmount
+    if (data.rent.mode === 'PAID' && rentForMonths > 0) {
+      let remaining = rentForMonths
       const payMethod = paymentMethodFor(data.rent.method || 'CASH')
       const payRef = data.rent.reference?.trim() || null
       const payDate = data.rent.paymentDate ? new Date(`${data.rent.paymentDate}T00:00:00+05:30`) : new Date()
@@ -308,7 +316,24 @@ export const addExistingResident = async ({ user, data }) => {
     }
   }
 
+  let advanceSaved = 0
+  let advanceNote = null
+  if (advanceAmount > 0) {
+    try {
+      await recordAdvance({
+        user, tenantId: tenant._id, amount: advanceAmount, method: paymentMethod,
+        reference: data.rent.reference?.trim() || null, receivedOn: today, forMonth: monthAfter(currentMonth),
+        note: 'Taken when the resident was added',
+      })
+      advanceSaved = advanceAmount
+    } catch (error) {
+      advanceNote = `The resident was added, but the advance rent of ₹${advanceAmount.toLocaleString('en-IN')} was not saved: ${error.message} Add it from the resident's page.`
+    }
+  }
+
   return {
+    advanceSaved,
+    advanceNote,
     tenantId: tenant._id,
     allocationId: allocation._id,
     rentPlanId: plan._id,

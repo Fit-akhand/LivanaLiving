@@ -141,6 +141,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
 
   const [security, setSecurity] = useState({
     amount: '',
+    agreed: '',
     receivedOn: today,
     method: 'UPI',
     reference: '',
@@ -192,7 +193,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
   const months = monthsBetween(rent.fromMonth, currentMonth)
   const maxRentPayable = monthlyRentNum * months.length
   const rentAmountNum = Number(rent.amount || 0)
-  const shares = rent.mode === 'PAID' ? shareAcrossMonths(rentAmountNum, monthlyRentNum, months) : []
+  const shares = rent.mode === 'PAID' ? shareAcrossMonths(Math.min(rentAmountNum, maxRentPayable), monthlyRentNum, months) : []
 
   const onDateChange = (e) => {
     const nextDate = e.target.value
@@ -215,12 +216,20 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
     ? missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
     : []
 
+  // Months up to this month are paid first; anything above is saved as advance rent (up to 12 months ahead).
+  const advanceNum = rent.mode === 'PAID' ? Math.max(0, rentAmountNum - maxRentPayable) : 0
+  const secAgreedNum = security.agreed === '' ? 0 : Number(security.agreed || 0)
+  const secStillToGet = secAgreedNum > 0 ? Math.max(0, secAgreedNum - Number(security.amount || 0)) : 0
   const rentError =
     !months.length
       ? `Choose a month up to ${currentMonth} (at most 36 months back).`
-      : rent.mode === 'PAID' && monthlyRentNum > 0 && rentAmountNum > maxRentPayable
-        ? `Amount paid cannot exceed ${formatINR(maxRentPayable)} (${months.length} month${months.length === 1 ? '' : 's'} up to ${shortMonth(currentMonth)}).`
-        : ''
+      : advanceNum > 0 && advanceNum > monthlyRentNum * 12
+        ? `Advance rent can be at most 12 months of rent. The most you can enter is ${formatINR(maxRentPayable + monthlyRentNum * 12)}.`
+        : advanceNum > 0 && rent.method === 'UPI' && !rent.reference.trim()
+          ? 'Enter the UTR for the advance rent.'
+          : secAgreedNum > 0 && secAgreedNum < Number(security.amount || 0)
+            ? 'The full security agreed cannot be less than the security received.'
+            : ''
 
   const save = useMutation({
     mutationFn: async () => {
@@ -252,6 +261,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
           ? {
               security: {
                 amount: secAmt,
+                ...(secAgreedNum > 0 ? { agreed: secAgreedNum } : {}),
                 receivedOn: security.receivedOn || form.moveInDate,
                 method: security.method,
                 ...(security.reference.trim() ? { reference: security.reference.trim() } : {}),
@@ -288,6 +298,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
       return created
     },
     onSuccess: (data) => {
+      if (data.advanceNote) toast.error(data.advanceNote)
       toast.success(
         form.makeAgreement
           ? 'Resident added. Complete photo, ID and agreement signing next.'
@@ -473,6 +484,15 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
                 onChange={(e) => setSecurity({ ...security, amount: e.target.value })}
               />
             </Field>
+            <Field label="Full security agreed (₹)" hint={secStillToGet > 0 ? `Still to receive: ${formatINR(secStillToGet)}` : 'Leave empty if the whole security was paid'}>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                value={security.agreed}
+                onChange={(e) => setSecurity({ ...security, agreed: e.target.value })}
+              />
+            </Field>
             <Field label="Received on">
               <DateInput
                 max={today}
@@ -595,9 +615,9 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
 
           {rent.mode === 'PAID' ? (
             <>
-              {shares.length > 1 || (shares.length === 1 && monthlyRentNum > 0 && rentAmountNum !== monthlyRentNum) ? (
+              {shares.length > 1 || advanceNum > 0 || (shares.length === 1 && monthlyRentNum > 0 && rentAmountNum !== monthlyRentNum) ? (
                 <p className="rounded-xl border border-brand/25 bg-brand-soft/60 px-3.5 py-2 text-xs font-medium text-ink-800">
-                  Shared over: {shares.map((s) => `${s.label} ${formatINR(s.amount)}`).join(', ')}
+                  Shared over: {shares.map((s) => `${s.label} ${formatINR(s.amount)}`).join(', ')}{advanceNum > 0 ? `. Advance rent for the next months: ${formatINR(advanceNum)}` : ''}
                 </p>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-3">
@@ -620,7 +640,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
                 </Field>
                 <Field
                   label={rent.method === 'CASH' ? 'Receipt / slip note' : 'Transaction ID (UTR)'}
-                  required={rent.method === 'UPI'}
+                  required={rent.method === 'UPI' || (advanceNum > 0 && rent.method === 'UPI')}
                 >
                   <Input
                     value={rent.reference}

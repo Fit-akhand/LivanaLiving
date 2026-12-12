@@ -18,7 +18,7 @@ import { checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, listedFor, loadBooking, localPhone } from './bookingService.js'
 import { verifyPayment } from './paymentService.js'
-import { useAdvances } from './advanceService.js'
+import { mayHandle, monthAfter, recordAdvance, useAdvances } from './advanceService.js'
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
@@ -59,7 +59,14 @@ export const moveIn = async ({ user, bookingId, data }) => {
     rentNow,
     firstMonthRent: data.firstMonthRent,
     agreedDeposit: data.depositAmount,
+    monthlyRent: data.monthlyRent,
   })
+
+  // Advance rent: checked now, so staff get a clear error and nothing is half done.
+  if (money.advance > 0) {
+    if (!(await mayHandle(user, booking.property))) throw createError('Only the owner or a manager who can verify payments can take advance rent. Take only the first month, or ask them.', 403)
+    if (data.rentNow.method !== 'CASH' && !data.rentNow.reference) throw createError('Enter the transaction number for the advance rent.', 400)
+  }
 
   const bed = await Bed.findOne({ _id: data.bedId, property: booking.property, organization: user.organization })
   if (!bed) throw createError('Bed not found in this property.', 404)
@@ -207,8 +214,8 @@ export const moveIn = async ({ user, bookingId, data }) => {
         rentPayments.push({ amount: r.amount, method: paymentMethodFor(r.method), transactionReference: r.reference, paymentDate: new Date(r.receivedOn), recordedBy: r.recordedBy || user._id, notes: 'Booking token' })
       }
     }
-    if (rentNow) {
-      rentPayments.push({ amount: rentNow, method: paymentMethodFor(data.rentNow.method), transactionReference: data.rentNow.reference || null, paymentDate: new Date(), recordedBy: user._id, notes: 'Collected at move-in' })
+    if (money.rentNow > 0) {
+      rentPayments.push({ amount: money.rentNow, method: paymentMethodFor(data.rentNow.method), transactionReference: data.rentNow.reference || null, paymentDate: new Date(), recordedBy: user._id, notes: 'Collected at move-in' })
     }
     const payments = rentPayments.length
       ? await Payment.insertMany(rentPayments.map((p) => ({ ...owner, rentDue: due._id, status: 'PENDING', ...p })))
@@ -270,6 +277,23 @@ export const moveIn = async ({ user, bookingId, data }) => {
   }
   const awaiting = result.payments.length - verified
 
+  // The extra months go in as advance rent, with the same transaction number. The move-in is already saved.
+  let advanceSaved = 0
+  let advanceNote = null
+  if (money.advance > 0) {
+    try {
+      await recordAdvance({
+        user, tenantId: result.tenant._id, amount: money.advance, method: data.rentNow.method,
+        reference: data.rentNow.reference || null, receivedOn: today, forMonth: monthAfter(moveInDay.slice(0, 7)),
+        note: 'Taken at move-in',
+      })
+      advanceSaved = money.advance
+    } catch (error) {
+      advanceNote = `Moved in, but the advance rent of ${rupees(money.advance)} was not saved: ${error.message} Add it from the resident's page.`
+      console.error('[move-in] could not save the advance:', error.message)
+    }
+  }
+
   // A returning resident may already have money with us.
   await useAdvances(user.organization, [result.tenant._id])
 
@@ -283,5 +307,5 @@ export const moveIn = async ({ user, bookingId, data }) => {
     external: false,
   })
 
-  return { tenantId: result.tenant._id, paymentsAwaitingVerification: awaiting, depositPending: money.depositPending, rentPending: money.rentPending }
+  return { tenantId: result.tenant._id, paymentsAwaitingVerification: awaiting, depositPending: money.depositPending, rentPending: money.rentPending, advanceSaved, advanceNote }
 }

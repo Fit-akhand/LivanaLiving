@@ -68,7 +68,16 @@ function MoveInForm({ booking }) {
   const tokenToRent = Math.min(token, firstRent)
   const depositGot = token - tokenToRent + Number(depositNow.amount || 0)
   const rentGot = tokenToRent + Number(rentNow.amount || 0)
-  const problem = deposit > 0 && depositGot > deposit ? 'The deposit received is more than the agreed deposit.' : rentGot > firstRent ? 'The rent received is more than the first month’s rent.' : ''
+  // Rent above the first month is saved as advance rent for the next months (up to 12 months).
+  const advanceGot = Math.max(0, rentGot - firstRent)
+  const firstRentGot = rentGot - advanceGot
+  const needsRef = advanceGot > 0 && rentNow.method !== 'CASH' && !String(rentNow.reference || '').trim()
+  const problem =
+    deposit > 0 && depositGot > deposit ? 'The deposit received is more than the agreed deposit.'
+    : advanceGot > 0 && !mayVerify ? 'Only the owner or a manager who can verify payments can take advance rent. Take only the first month here.'
+    : advanceGot > rent * 12 ? `Advance rent can be at most 12 months of rent (${formatINR(rent * 12)}).`
+    : needsRef ? 'Enter the transaction number for the advance rent.'
+    : ''
 
   const missing = booking.tenant || later ? [] : missingPersonDetails({ name: form.name, gender: form.gender, details: papers, idLast4: savedPapers.idLast4 })
 
@@ -97,6 +106,7 @@ function MoveInForm({ booking }) {
       })
     },
     onSuccess: (data) => {
+      if (data.advanceNote) toast.error(data.advanceNote)
       toast.success(later ? 'Moved in. Add the ID and licence details from the checklist.' : 'Moved in. Now sign the agreement.')
       // Mark everything stale without refetching now: a fresh copy of this booking would send this page back to
       // the booking before the checklist could open.
@@ -183,8 +193,9 @@ function MoveInForm({ booking }) {
         <div className="rounded-xl border border-line p-4 text-sm">
           <Line label="Deposit received" value={formatINR(depositGot)} />
           <Line label="Deposit still pending" value={formatINR(Math.max(0, deposit - depositGot))} strong />
-          <Line label="First rent received" value={formatINR(rentGot)} />
+          <Line label="First rent received" value={formatINR(firstRentGot)} />
           <Line label="First rent still pending" value={formatINR(Math.max(0, firstRent - rentGot))} strong />
+          {advanceGot > 0 ? <Line label={`Advance rent for the next months (${rent > 0 ? (advanceGot / rent).toFixed(1).replace(/\.0$/, '') : 0} months)`} value={formatINR(advanceGot)} /> : null}
         </div>
         {mayVerify ? (
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={markVerified} onChange={(e) => setMarkVerified(e.target.checked)} /> I have received the rent money; mark it verified and issue the receipt</label>

@@ -392,6 +392,24 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     ids.token = done.tenantId
   })
 
+  it('takes many months at move-in: advance rent needs a manager or the owner, a UTR, and at most 12 months', async () => {
+    await mongoose.models.Bed.updateOne({ _id: ids.spare }, { status: 'AVAILABLE' })
+    await mongoose.models.Booking.updateMany({ bed: ids.spare, status: { $in: ['PENDING', 'CONFIRMED'] } }, { status: 'CANCELLED' })
+    const booking = await ok('staff', 'POST', '/bookings', { propertyId: ids.property, name: 'Many Months', phone: '9000045777', gender: 'MALE', bedId: ids.spare, expectedMoveInDate: today, monthlyRent: 8000, depositAmount: 5000 })
+    await licence(booking._id)
+    const base = { bedId: ids.spare, moveInDate: today, monthlyRent: 8000, dueDay: 5, firstMonthRent: 8000, depositAmount: 5000 }
+    const three = { amount: 24000, method: 'UPI', reference: '433100000777' }
+    assert.equal((await call('staff', 'POST', `/bookings/${booking._id}/move-in`, { ...base, rentNow: three })).status, 403, 'staff cannot take advance rent')
+    assert.equal((await call('owner', 'POST', `/bookings/${booking._id}/move-in`, { ...base, rentNow: { amount: 24000, method: 'UPI' } })).status, 400, 'UPI advance needs a UTR')
+    assert.equal((await call('owner', 'POST', `/bookings/${booking._id}/move-in`, { ...base, rentNow: { ...three, amount: 8000 * 14 } })).status, 400, 'more than 12 months')
+    assert.equal((await mongoose.models.Booking.findById(booking._id)).status, 'PENDING', 'nothing half saved')
+    assert.equal((await mongoose.models.Bed.findById(ids.spare)).status, 'AVAILABLE')
+    const done = await ok('owner', 'POST', `/bookings/${booking._id}/move-in`, { ...base, rentNow: three })
+    assert.equal(done.advanceSaved, 16000)
+    const advance = await mongoose.models.Advance.findOne({ tenant: done.tenantId })
+    assert.deepEqual([advance.amount, advance.reference], [16000, '433100000777'])
+  })
+
   it('needs to know who referred a referral', async () => {
     const lead = { propertyId: ids.property, name: 'Ref Lead', phone: '9000045690', source: 'REFERRAL' }
     assert.equal((await call('staff', 'POST', '/enquiries', lead)).status, 400)

@@ -34,7 +34,7 @@ const rupees = (n) => `₹${n.toLocaleString('en-IN')}`
 // Splits the money held at move-in between the security deposit and the first month's rent. The booking
 // token comes off the first month's rent (anything above it goes to the deposit) unless it is put on the
 // deposit. Money collected on the spot is added to each.
-export const splitMoveInMoney = ({ token = 0, tokenAppliesTo = 'RENT', depositNow = 0, rentNow = 0, firstMonthRent = 0, agreedDeposit = 0 }) => {
+export const splitMoveInMoney = ({ token = 0, tokenAppliesTo = 'RENT', depositNow = 0, rentNow = 0, firstMonthRent = 0, agreedDeposit = 0, monthlyRent = 0, maxAdvanceMonths = 12 }) => {
   const toRent = tokenAppliesTo === 'RENT' ? Math.min(token, firstMonthRent) : 0
   const toDeposit = token - toRent
   const deposit = toDeposit + depositNow
@@ -43,8 +43,13 @@ export const splitMoveInMoney = ({ token = 0, tokenAppliesTo = 'RENT', depositNo
   if (agreedDeposit > 0 && deposit > agreedDeposit) {
     throw fail(`The deposit received (${rupees(deposit)}) is more than the agreed deposit (${rupees(agreedDeposit)}).`)
   }
-  if (rent > firstMonthRent) {
+  // Rent above the first month is kept as advance rent (up to a year of rent).
+  const advance = Math.max(0, rent - firstMonthRent)
+  if (advance > 0 && !monthlyRent) {
     throw fail(`The rent received (${rupees(rent)}) is more than the first month's rent (${rupees(firstMonthRent)}).`)
+  }
+  if (advance > monthlyRent * maxAdvanceMonths) {
+    throw fail(`Advance rent can be at most ${maxAdvanceMonths} months of rent (${rupees(monthlyRent * maxAdvanceMonths)}).`)
   }
 
   return {
@@ -52,7 +57,8 @@ export const splitMoveInMoney = ({ token = 0, tokenAppliesTo = 'RENT', depositNo
     depositFromToken: toDeposit,
     depositPending: Math.max(0, agreedDeposit - deposit),
     rentFromToken: toRent,
-    rentNow,
+    rentNow: rentNow - advance,
+    advance,
     rentPending: Math.max(0, firstMonthRent - rent),
   }
 }

@@ -168,7 +168,9 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
   const [terms, setTerms] = useState({ agreementMonths: 11, lockInMonths: 11, moveOutDate: '' })
   const [photos, setPhotos] = useState({})
   // Quick add: only the basics. ID, photos and agreement details come later.
-  const [quick, setQuick] = useState(false)
+  const [mode, setMode] = useState(null) // null = choose, 'quick' or 'full'
+  const [step, setStep] = useState(1)
+  const quick = mode === 'quick'
   const needsReferral = !lead && form.source === 'REFERRAL'
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const propertyId = form.propertyId || properties[0]?._id || ''
@@ -224,20 +226,61 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
     onError: fail,
   })
 
+  const stepNames = ['Person', 'Room and date', 'Amounts', 'Complete']
+  const last = stepNames.length
+  const summary = [
+    ['Name', form.name], ['Mobile', form.phone],
+    ['Property', properties.find((p) => p._id === propertyId)?.name],
+    ['Move-in date', form.expectedMoveInDate], ['Monthly rent', formatINR(Number(form.monthlyRent || 0))],
+    ['Security deposit', formatINR(Number(form.depositAmount || 0))],
+    ...(Number(token.amount || 0) > 0 ? [['Token', formatINR(Number(token.amount))]] : []),
+  ]
+
+  // First screen: how much to fill in.
+  if (mode === null) {
+    return (
+      <div className="grid gap-3" role="group" aria-label="How much to fill in">
+        <p className="text-sm text-ink-600">How do you want to add this booking?</p>
+        <button type="button" onClick={() => { setMode('quick'); setStep(1) }} className="rounded-2xl border border-line p-4 text-left active:bg-brand-soft/50">
+          <span className="block font-display text-lg text-ink-950">Quick add</span>
+          <span className="block text-sm text-ink-600">Only the basics now: name, mobile, bed and amounts. Add the ID, photos and agreement details later.</span>
+        </button>
+        <button type="button" onClick={() => { setMode('full'); setStep(1) }} className="rounded-2xl border border-line p-4 text-left active:bg-brand-soft/50">
+          <span className="block font-display text-lg text-ink-950">Full details</span>
+          <span className="block text-sm text-ink-600">Step by step, with ID, photos and agreement details, ready for the licence.</span>
+        </button>
+      </div>
+    )
+  }
+
+  const showPerson = quick || step === 1
+  const showRoom = quick || step === 2
+  const showMoney = quick || step === 3
+  const showReview = !quick && step === last
+  const finalPage = quick || showReview
+  const goBack = () => (quick || step === 1 ? setMode(null) : setStep(step - 1))
+
   return (
     <form className="grid gap-5" onSubmit={(e) => {
       e.preventDefault()
       if (needsReferral && !referralBody(referral)) { toast.error('Say who referred them.'); return }
-      const missing = quick ? [] : missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
-      if (missing.length) { toast.error(`Needed for the licence: ${missing.join(', ')}.`); return }
+      if (!finalPage) {
+        if (step === 1) {
+          const missing = missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
+          if (missing.length) { toast.error(`Needed for the licence: ${missing.join(', ')}.`); return }
+        }
+        setStep(step + 1)
+        window.scrollTo({ top: 0 })
+        return
+      }
       create.mutate()
     }}>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="How much to fill in">
-        <Button variant={quick ? 'primary' : 'secondary'} onClick={() => setQuick(true)}>Quick add</Button>
-        <Button variant={quick ? 'secondary' : 'primary'} onClick={() => setQuick(false)}>Full details</Button>
-        <span className="text-sm text-ink-600">{quick ? 'Only the basics now. Add the ID, photos and agreement details later.' : 'Everything for the agreement, now.'}</span>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-ink-500">{quick ? 'Quick add' : `Step ${step} of ${last}: ${stepNames[step - 1]}`}</p>
+        {quick ? null : <div className="mt-2 flex gap-1.5" aria-hidden="true">{stepNames.map((n, i) => <span key={n} className={`h-1.5 flex-1 rounded-full ${i < step ? 'bg-brand' : 'bg-line'}`} />)}</div>}
       </div>
-      <Card className="grid gap-4 p-5">
+
+      {showPerson ? <section className="grid gap-4">
         <h2 className="font-display text-xl text-ink-950">Person</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
@@ -248,20 +291,21 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         </div>
         {needsReferral ? <ReferralFields value={referral} onChange={setReferral} /> : null}
         {lead?.referral ? <p className="text-sm text-ink-700">Referred by <strong>{lead.referral.name}</strong> · {lead.referral.phone}{lead.referral.reward ? ` · reward ${formatINR(lead.referral.reward)}` : ''}</p> : null}
-      </Card>
-      {quick ? null : <Card className="grid gap-4 p-5">
-        <div>
-          <h2 className="font-display text-xl text-ink-950">Photos and agreement details</h2>
-          <p className="text-sm text-ink-600">All the details marked * are needed for the licence agreement. Photos can be added later, before signing.</p>
-        </div>
-        <PhotoPicker files={photos} onChange={setPhotos} />
-        <IdCheck propertyId={propertyId} onFill={({ name, gender, papers: found }) => {
-          setForm((f) => ({ ...f, ...(name ? { name } : {}), ...(gender ? { gender } : {}) }))
-          setPapers((p) => ({ ...p, ...found }))
-        }} />
-        <PapersFields value={papers} onChange={setPapers} required />
-      </Card>}
-      <Card className="grid gap-4 p-5">
+        {quick ? null : <>
+          <div>
+            <h2 className="font-display text-xl text-ink-950">Photos and agreement details</h2>
+            <p className="text-sm text-ink-600">All the details marked * are needed for the licence agreement. Photos can be added later, before signing.</p>
+          </div>
+          <PhotoPicker files={photos} onChange={setPhotos} />
+          <IdCheck propertyId={propertyId} onFill={({ name, gender, papers: found }) => {
+            setForm((f) => ({ ...f, ...(name ? { name } : {}), ...(gender ? { gender } : {}) }))
+            setPapers((p) => ({ ...p, ...found }))
+          }} />
+          <PapersFields value={papers} onChange={setPapers} required />
+        </>}
+      </section> : null}
+
+      {showRoom ? <section className="grid gap-4">
         <h2 className="font-display text-xl text-ink-950">Room and date</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Property" required>
@@ -273,12 +317,13 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         </div>
         <BedPicker propertyId={propertyId} moveInDate={form.expectedMoveInDate} roomId={form.roomId} bedId={form.bedId} onChange={(v) => setForm({ ...form, ...v })} onPickDate={(date, roomId, bedId) => setForm({ ...form, expectedMoveInDate: date, roomId, bedId })} onListed={setRoomListed} />
         <p className="text-xs text-ink-500">A chosen bed is held for this person and cannot be given to anyone else.</p>
-      </Card>
-      {quick ? null : <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">Agreement period</h2>
-        <AgreementTerms moveInDate={form.expectedMoveInDate} value={terms} onChange={setTerms} />
-      </Card>}
-      <Card className="grid gap-4 p-5">
+        {quick ? null : <>
+          <h2 className="font-display text-xl text-ink-950">Agreement period</h2>
+          <AgreementTerms moveInDate={form.expectedMoveInDate} value={terms} onChange={setTerms} />
+        </>}
+      </section> : null}
+
+      {showMoney ? <section className="grid gap-4">
         <h2 className="font-display text-xl text-ink-950">Agreed amounts</h2>
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <div>
@@ -294,9 +339,21 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
         {collects ? <MoneyFields label="Token amount (₹)" value={token} onChange={setToken} /> : <p className="text-sm text-ink-600">You are not allowed to record money. Ask a manager to add the token.</p>}
         <p className="-mt-2 text-xs text-ink-500">The token amount is taken off the first month’s rent.</p>
         <Field label="Notes"><Textarea rows={2} value={form.notes} onChange={set('notes')} maxLength={2000} /></Field>
-      </Card>
-      <PaymentSummary propertyId={propertyId} rent={Number(form.monthlyRent || 0)} deposit={Number(form.depositAmount || 0)} token={Number(token.amount || 0)} note={`Booking ${form.name}`.trim()} />
-      <Button type="submit" size="lg" loading={create.isPending}>Save booking</Button>
+      </section> : null}
+
+      {showReview ? <section className="grid gap-4">
+        <h2 className="font-display text-xl text-ink-950">Check and complete</h2>
+        <dl className="divide-y divide-line text-sm">
+          {summary.map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-2"><dt className="text-ink-600">{k}</dt><dd className="text-right font-medium text-ink-950">{v || '-'}</dd></div>)}
+        </dl>
+      </section> : null}
+
+      {finalPage ? <PaymentSummary propertyId={propertyId} rent={Number(form.monthlyRent || 0)} deposit={Number(form.depositAmount || 0)} token={Number(token.amount || 0)} note={`Booking ${form.name}`.trim()} /> : null}
+
+      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 -mx-1 flex gap-3 border-t border-line bg-card/95 p-3 backdrop-blur lg:bottom-0">
+        <Button type="button" variant="secondary" onClick={goBack}>Back</Button>
+        <Button type="submit" size="lg" className="flex-1" loading={create.isPending}>{finalPage ? 'Save booking' : 'Next'}</Button>
+      </div>
     </form>
   )
 }

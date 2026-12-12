@@ -115,6 +115,15 @@ export const listAdvances = async ({ user, tenantId, propertyId }) => {
   return { advances, balance: advances.reduce((sum, a) => sum + (a.status === 'ACTIVE' ? a.balance : 0), 0) }
 }
 
+// Only the owner, or a manager who may verify payments at this property, can take advance rent.
+export const mayHandle = async (user, propertyId) => {
+  if (isOwner(user)) return true
+  if (user.role !== 'PROPERTY_MANAGER') return false
+  return (await allowedProperties(user, PERMISSIONS.VERIFY_PAYMENTS)).includes(String(propertyId))
+}
+
+export const MAX_ADVANCE_MONTHS = 12
+
 export const takeAdvance = async ({ user, data }) => {
   const tenant = await tenantFor(user, data.tenantId, PERMISSIONS.VERIFY_PAYMENTS)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 409)
@@ -313,4 +322,14 @@ export const myAdvances = async (user) => {
       returns: a.returns.map((x) => ({ amount: x.amount, returnedOn: x.returnedOn })),
     })),
   }
+}
+
+// Used by move-in and Add resident: the same rules as taking an advance by hand.
+export const recordAdvance = ({ user, tenantId, amount, method, reference, receivedOn, forMonth, note }) =>
+  takeAdvance({ user, data: { tenantId, amount, method, reference, receivedOn, forMonth, note } })
+
+// The month after the given 'YYYY-MM'.
+export const monthAfter = (month) => {
+  const [y, m] = month.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
