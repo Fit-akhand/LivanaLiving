@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import { handle, idParam, objectId, optionalDate, phoneField } from '../utils/http.js'
-import { addVisit, createEnquiry, getEnquiry, listEnquiries, updateEnquiry, updateVisit } from '../services/enquiryService.js'
+import { addVisit, createEnquiry, getEnquiry, listEnquiries, updateEnquiry, deleteEnquiry, updateVisit } from '../services/enquiryService.js'
 import { ENQUIRY_SOURCES, ENQUIRY_STATUSES, VISIT_OUTCOMES } from '../models/Enquiry.js'
 import { applyToRent, listReferrals, payReward } from '../services/referralService.js'
 
@@ -61,6 +61,8 @@ router.post('/:id/referral/pay', validateParams(idParam()), validate(z.object({ 
   (req) => payReward({ user: req.user, enquiryId: req.params.id, method: req.body.method }),
   { message: 'Reward marked as paid.' }
 ))
+
+router.delete('/:id', validateParams(idParam()), handle((req) => deleteEnquiry({ user: req.user, id: req.params.id }), { message: 'Lead deleted.' }))
 
 router.get('/:id', validateParams(idParam()), handle((req) => getEnquiry({ user: req.user, id: req.params.id })))
 

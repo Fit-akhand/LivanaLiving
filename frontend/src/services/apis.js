@@ -445,6 +445,7 @@ export const enquiryApi = {
   get: (id) => get(`/enquiries/${id}`),
   create: (body) => mutate('post', '/enquiries', body),
   update: (id, body) => mutate('patch', `/enquiries/${id}`, body),
+  remove: (id) => mutate('delete', `/enquiries/${id}`),
   referrals: (params) => get('/enquiries/referrals', params),
   applyReferral: (id) => mutate('post', `/enquiries/${id}/referral/apply`, {}),
   payReferral: (id, body) => mutate('post', `/enquiries/${id}/referral/pay`, body),

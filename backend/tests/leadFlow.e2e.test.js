@@ -410,6 +410,15 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.deepEqual([advance.amount, advance.reference], [16000, '433100000777'])
   })
 
+  it('lets a lead added by mistake be deleted, but keeps one that moved in', async () => {
+    const lead = await ok('owner', 'POST', '/enquiries', { propertyId: ids.property, name: 'Wrong Lead', phone: '9000045811', source: 'WALK_IN' })
+    assert.equal((await call('owner', 'DELETE', `/enquiries/${lead._id}`)).status, 200)
+    assert.equal((await call('owner', 'GET', `/enquiries/${lead._id}`)).status, 404)
+    const kept = await ok('owner', 'POST', '/enquiries', { propertyId: ids.property, name: 'Kept Lead', phone: '9000045812', source: 'WALK_IN' })
+    await mongoose.models.Enquiry.updateOne({ _id: kept._id }, { status: 'CONVERTED' })
+    assert.equal((await call('owner', 'DELETE', `/enquiries/${kept._id}`)).status, 409)
+  })
+
   it('needs to know who referred a referral', async () => {
     const lead = { propertyId: ids.property, name: 'Ref Lead', phone: '9000045690', source: 'REFERRAL' }
     assert.equal((await call('staff', 'POST', '/enquiries', lead)).status, 400)

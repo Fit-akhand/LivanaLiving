@@ -5,6 +5,7 @@ import Bed from '../models/Bed.js'
 import Booking, { OPEN_BOOKING_STATUSES } from '../models/Booking.js'
 import Room from '../models/Room.js'
 import { statusAfterVisit } from '../utils/leadRules.js'
+import { recordChange } from './changeLogService.js'
 import { buildReferral } from './referralService.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { normalizePhone } from '../messaging/phone.js'
@@ -81,6 +82,18 @@ export const createEnquiry = async ({ user, data }) => {
     source: referral ? 'REFERRAL' : source,
     createdBy: user._id,
   })
+}
+
+// Removes a lead that was added by mistake or twice. A lead that has a booking, moved in, or has had reward money
+// is kept as a record.
+export const deleteEnquiry = async ({ user, id }) => {
+  const enquiry = await loadEnquiry(user, id, PERMISSIONS.REMOVE_BOOKINGS)
+  if (enquiry.status === 'CONVERTED' || enquiry.tenant) throw createError('This person moved in, so the lead is kept as a record.', 409)
+  if (enquiry.booking && (await Booking.exists({ _id: enquiry.booking }))) throw createError('This lead has a booking. Delete or cancel the booking first.', 409)
+  if (enquiry.referral?.applied > 0 || enquiry.referral?.history?.length) throw createError('A reward was given for this lead, so it is kept as a record.', 409)
+  await enquiry.deleteOne()
+  await recordChange({ user, area: 'OTHER', property: enquiry.property, action: `Lead ${enquiry.name} deleted` })
+  return { deleted: true }
 }
 
 export const updateEnquiry = async ({ user, id, data }) => {

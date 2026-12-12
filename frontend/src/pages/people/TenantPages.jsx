@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeftRight, CalendarClock, ClipboardCheck, LogOut, MoreHorizontal, Pencil, SlidersHorizontal, UserPlus } from 'lucide-react'
 import { advanceApi, allocationApi, bedApi, complaintApi, paymentApi, propertyApi, rentApi, roomApi, tenantApi, enquiryApi } from '../../services/apis'
 import { Button, Card, Field, FilterPills, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -259,6 +260,7 @@ export function TenantDetailPage() {
   const [inviteLink, setInviteLink] = useState('')
   const [noticeOpen, setNoticeOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [noticeDate, setNoticeDate] = useState('')
   const [moveDate, setMoveDate] = useState(toInputDate(new Date()))
   const tenant = useQuery({ queryKey: ['tenant', tenantId], queryFn: () => tenantApi.get(tenantId) })
@@ -322,42 +324,64 @@ export function TenantDetailPage() {
         title={t?.name || 'Tenant'}
         description={t ? `${nameOf(t.property)} · ${t.phone}` : ''}
         actions={
-          <>
-            {t && t.status !== 'LEFT' ? (
-              <Link to={`/tenants/${tenantId}/onboarding`}>
-                <Button variant="secondary">Move-in checklist</Button>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.EDIT_TENANTS) ? (
-              <Link to={`/tenants/${tenantId}/edit`}>
-                <Button variant="secondary">Edit</Button>
-              </Link>
-            ) : null}
-            {t && t.status !== 'LEFT' && can(user, PERMISSIONS.ADD_DUES) && user?.role !== ROLES.STAFF ? (
-              <Button variant="secondary" onClick={() => setPlanOpen(true)}>Update profile</Button>
-            ) : null}
-            {t && active && ['ACTIVE', 'NOTICE_PERIOD'].includes(t.status) && can(user, PERMISSIONS.EDIT_ALLOCATIONS) ? (
-              <Button variant="secondary" onClick={() => setShiftOpen(true)}>Shift</Button>
-            ) : null}
-            <Button variant="secondary" onClick={() => { setInviteOpen(true); setInviteLink('') }}>
-              Invite
-            </Button>
-            {t?.status === 'ACTIVE' ? (
-              <Button variant="secondary" onClick={() => setNoticeOpen(true)}>
-                Start notice
-              </Button>
-            ) : null}
-            {t?.status === 'NOTICE_PERIOD' ? (
-              <Button variant="secondary" loading={cancelNotice.isPending} onClick={() => cancelNotice.mutate()}>
-                Cancel notice
-              </Button>
-            ) : null}
-            {t?.status !== 'LEFT' ? (
-              <Button variant="danger" onClick={() => setMoveOpen(true)}>
-                Move out
-              </Button>
-            ) : null}
-          </>
+          t ? (
+            <>
+              {/* Mobile: compact single row + bottom-sheet Actions menu so content stays above the fold */}
+              <div className="flex w-full items-center gap-2 sm:hidden">
+                {t.status !== 'LEFT' ? (
+                  <Link to={`/tenants/${tenantId}/onboarding`} className="flex-1">
+                    <Button size="sm" variant="secondary" className="w-full">
+                      <ClipboardCheck size={15} /> Checklist
+                    </Button>
+                  </Link>
+                ) : null}
+                <Button size="sm" variant="secondary" className="flex-1" onClick={() => { setInviteOpen(true); setInviteLink('') }}>
+                  <UserPlus size={15} /> Invite
+                </Button>
+                <Button size="sm" onClick={() => setActionsOpen(true)}>
+                  <MoreHorizontal size={16} /> Actions
+                </Button>
+              </div>
+
+              {/* Desktop / Tablet: inline actions */}
+              <div className="hidden flex-wrap items-center gap-2 sm:flex">
+                {t.status !== 'LEFT' ? (
+                  <Link to={`/tenants/${tenantId}/onboarding`}>
+                    <Button variant="secondary">Move-in checklist</Button>
+                  </Link>
+                ) : null}
+                {can(user, PERMISSIONS.EDIT_TENANTS) ? (
+                  <Link to={`/tenants/${tenantId}/edit`}>
+                    <Button variant="secondary">Edit</Button>
+                  </Link>
+                ) : null}
+                {t.status !== 'LEFT' && can(user, PERMISSIONS.ADD_DUES) && user?.role !== ROLES.STAFF ? (
+                  <Button variant="secondary" onClick={() => setPlanOpen(true)}>Update profile</Button>
+                ) : null}
+                {active && ['ACTIVE', 'NOTICE_PERIOD'].includes(t.status) && can(user, PERMISSIONS.EDIT_ALLOCATIONS) ? (
+                  <Button variant="secondary" onClick={() => setShiftOpen(true)}>Shift</Button>
+                ) : null}
+                <Button variant="secondary" onClick={() => { setInviteOpen(true); setInviteLink('') }}>
+                  Invite
+                </Button>
+                {t.status === 'ACTIVE' ? (
+                  <Button variant="secondary" onClick={() => setNoticeOpen(true)}>
+                    Start notice
+                  </Button>
+                ) : null}
+                {t.status === 'NOTICE_PERIOD' ? (
+                  <Button variant="secondary" loading={cancelNotice.isPending} onClick={() => cancelNotice.mutate()}>
+                    Cancel notice
+                  </Button>
+                ) : null}
+                {t.status !== 'LEFT' ? (
+                  <Button variant="danger" onClick={() => setMoveOpen(true)}>
+                    Move out
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null
         }
       />
       <div className="mb-4 flex flex-wrap gap-2">
@@ -435,6 +459,113 @@ export function TenantDetailPage() {
 
       <RentPlanModal open={planOpen} onClose={() => setPlanOpen(false)} tenant={t} />
       {shiftOpen && active ? <ShiftRoomModal open tenant={t} propertyId={t.property?._id || t.property} currentBedId={active.bed?._id} onClose={() => setShiftOpen(false)} /> : null}
+      <Modal open={actionsOpen} title={t?.name || 'Resident actions'} onClose={() => setActionsOpen(false)}>
+        <div className="grid gap-2.5">
+          {t?.status !== 'LEFT' ? (
+            <Link
+              to={`/tenants/${tenantId}/onboarding`}
+              onClick={() => setActionsOpen(false)}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><ClipboardCheck size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Move-in checklist</span>
+                <span className="block text-xs text-ink-600">Check ID, photo, agreement &amp; deposit</span>
+              </span>
+            </Link>
+          ) : null}
+          {can(user, PERMISSIONS.EDIT_TENANTS) ? (
+            <Link
+              to={`/tenants/${tenantId}/edit`}
+              onClick={() => setActionsOpen(false)}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink-100 text-ink-800"><Pencil size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Edit resident details</span>
+                <span className="block text-xs text-ink-600">Change name, phone, email or address</span>
+              </span>
+            </Link>
+          ) : null}
+          {t && t.status !== 'LEFT' && can(user, PERMISSIONS.ADD_DUES) && user?.role !== ROLES.STAFF ? (
+            <button
+              type="button"
+              onClick={() => { setActionsOpen(false); setPlanOpen(true) }}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400"><SlidersHorizontal size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Update rent plan</span>
+                <span className="block text-xs text-ink-600">Change monthly rent or due day</span>
+              </span>
+            </button>
+          ) : null}
+          {t && active && ['ACTIVE', 'NOTICE_PERIOD'].includes(t.status) && can(user, PERMISSIONS.EDIT_ALLOCATIONS) ? (
+            <button
+              type="button"
+              onClick={() => { setActionsOpen(false); setShiftOpen(true) }}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400"><ArrowLeftRight size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Shift bed</span>
+                <span className="block text-xs text-ink-600">Move to another room or bed</span>
+              </span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => { setActionsOpen(false); setInviteOpen(true); setInviteLink('') }}
+            className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><UserPlus size={18} /></span>
+            <span>
+              <span className="block text-sm font-semibold text-ink-950">Invite to app</span>
+              <span className="block text-xs text-ink-600">Send resident portal login link on WhatsApp</span>
+            </span>
+          </button>
+          {t?.status === 'ACTIVE' ? (
+            <button
+              type="button"
+              onClick={() => { setActionsOpen(false); setNoticeOpen(true) }}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400"><CalendarClock size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Start notice period</span>
+                <span className="block text-xs text-ink-600">Record expected move-out date</span>
+              </span>
+            </button>
+          ) : null}
+          {t?.status === 'NOTICE_PERIOD' ? (
+            <button
+              type="button"
+              disabled={cancelNotice.isPending}
+              onClick={() => { setActionsOpen(false); cancelNotice.mutate() }}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400"><CalendarClock size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Cancel notice</span>
+                <span className="block text-xs text-ink-600">Resident decided to stay on</span>
+              </span>
+            </button>
+          ) : null}
+          {t?.status !== 'LEFT' ? (
+            <button
+              type="button"
+              onClick={() => { setActionsOpen(false); setMoveOpen(true) }}
+              className="pressable flex items-center gap-3 rounded-2xl border border-danger/30 bg-danger-bg/60 p-3.5 text-left hover:border-danger"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-danger text-white"><LogOut size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-danger">Move out</span>
+                <span className="block text-xs text-danger/85">End stay, free bed &amp; stop monthly rent</span>
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </Modal>
       <Modal
         open={inviteOpen}
         title={`Invite ${t?.name || 'tenant'} to the portal`}

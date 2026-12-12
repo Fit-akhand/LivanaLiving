@@ -289,15 +289,15 @@ export function AnnouncementDetailPage() {
       <PageHeader
         title={a?.title || 'Announcement'}
         actions={
-          <>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             {a?.status === 'DRAFT' ? (
-              <Button onClick={() => announcementApi.publish(announcementId, {}).then(() => { toast.success('Published.'); qc.invalidateQueries({ queryKey: ['announcement', announcementId] }) })}>Publish</Button>
+              <Button size="sm" className="flex-1 sm:flex-none" onClick={() => announcementApi.publish(announcementId, {}).then(() => { toast.success('Published.'); qc.invalidateQueries({ queryKey: ['announcement', announcementId] }) })}>Publish</Button>
             ) : null}
             {a?.status === 'PUBLISHED' ? (
-              <Button variant="secondary" onClick={() => announcementApi.cancel(announcementId, {}).then(() => toast.success('Cancelled.'))}>Cancel</Button>
+              <Button size="sm" variant="secondary" className="flex-1 sm:flex-none" onClick={() => announcementApi.cancel(announcementId, {}).then(() => toast.success('Cancelled.'))}>Cancel</Button>
             ) : null}
-            <Button variant="danger" onClick={() => setDel(true)}>Delete</Button>
-          </>
+            <Button size="sm" variant="danger" onClick={() => setDel(true)}>Delete</Button>
+          </div>
         }
       />
       <Card className="p-6">

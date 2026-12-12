@@ -323,7 +323,7 @@ export function PageHeader({
   breadcrumb,
 }) {
   return (
-    <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-7 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-5">
       <div className="min-w-0 sm:flex-1 sm:basis-80">
         {breadcrumb ? (
           <div className="mb-2.5 text-xs font-medium text-ink-400">

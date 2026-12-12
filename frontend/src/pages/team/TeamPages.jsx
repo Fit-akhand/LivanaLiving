@@ -6,7 +6,7 @@ import { InviteShare } from '../../components/ui/InviteShare'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, StatusBadge, TableSkeleton, Textarea } from '../../components/ui'
 import { Avatar, CardGrid, ContactButtons, Figure, ProfileCard } from '../../components/cards/ProfileCard'
 import { Empty, Line, Panel, Stat } from '../../components/dashboard/parts'
-import { CalendarCheck, IndianRupee, ReceiptText, Users } from 'lucide-react'
+import { CalendarCheck, IndianRupee, MessageCircle, MoreHorizontal, ReceiptText, ShieldAlert, ShieldCheck, Users } from 'lucide-react'
 import { DataTable } from '../../components/tables/DataTable'
 import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
@@ -234,6 +234,7 @@ export function ManagerDetailPage() {
   const [profile, setProfile] = useState(null)
   const [drafts, setDrafts] = useState({})
   const [addOpen, setAddOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [add, setAdd] = useState({ propertyId: '', permissions: [] })
 
   useEffect(() => {
@@ -278,16 +279,33 @@ export function ManagerDetailPage() {
         title={m.name}
         description={`Manager · last signed in ${m.lastLoginAt ? formatDate(m.lastLoginAt) : 'never'}`}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link to="/managers"><Button variant="secondary">All managers</Button></Link>
-            <a href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to Livana Living here: ${window.location.origin}/login`)}`} target="_blank" rel="noreferrer">
-              <Button variant="secondary">Message on WhatsApp</Button>
-            </a>
-            <ReinviteButton send={() => managerApi.reinvite(id)} name={m.name} phone={m.phone} role="a property manager" property={m.properties?.[0]?.name} inviter={useAuthStore.getState().user?.name} />
-            <Button variant={m.status === 'ACTIVE' ? 'danger' : 'primary'} loading={setStatus.isPending} onClick={() => setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}>
-              {m.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
-            </Button>
-          </div>
+          <>
+            {/* Mobile: single compact row + bottom sheet */}
+            <div className="flex w-full items-center gap-2 sm:hidden">
+              <a
+                href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to Livana Living here: ${window.location.origin}/login`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1"
+              >
+                <Button size="sm" variant="secondary" className="w-full"><MessageCircle size={15} /> WhatsApp</Button>
+              </a>
+              <Button size="sm" onClick={() => setActionsOpen(true)}>
+                <MoreHorizontal size={16} /> Actions
+              </Button>
+            </div>
+            {/* Desktop / Tablet */}
+            <div className="hidden flex-wrap gap-2 sm:flex">
+              <Link to="/managers"><Button variant="secondary">All managers</Button></Link>
+              <a href={`https://wa.me/${whatsappNumber(m.phone) || ''}?text=${encodeURIComponent(`Hi ${m.name}, you can sign in to Livana Living here: ${window.location.origin}/login`)}`} target="_blank" rel="noreferrer">
+                <Button variant="secondary">Message on WhatsApp</Button>
+              </a>
+              <ReinviteButton send={() => managerApi.reinvite(id)} name={m.name} phone={m.phone} role="a property manager" property={m.properties?.[0]?.name} inviter={useAuthStore.getState().user?.name} />
+              <Button variant={m.status === 'ACTIVE' ? 'danger' : 'primary'} loading={setStatus.isPending} onClick={() => setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}>
+                {m.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
+              </Button>
+            </div>
+          </>
         }
       />
       {m.status !== 'ACTIVE' ? <p className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">This manager is suspended and cannot sign in.</p> : null}
@@ -322,6 +340,35 @@ export function ManagerDetailPage() {
         </Card>
       ))}
 
+      <Modal open={actionsOpen} title={m.name} onClose={() => setActionsOpen(false)}>
+        <div className="grid gap-2.5">
+          <Link to="/managers" onClick={() => setActionsOpen(false)} className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 hover:border-brand/40">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink-100 text-ink-800"><Users size={18} /></span>
+            <span>
+              <span className="block text-sm font-semibold text-ink-950">All managers</span>
+              <span className="block text-xs text-ink-600">Back to managers list</span>
+            </span>
+          </Link>
+          <div className="rounded-2xl border border-line bg-paper/50 p-3.5">
+            <p className="mb-2 text-xs font-semibold text-ink-600">Re-send app sign-in link</p>
+            <ReinviteButton send={() => managerApi.reinvite(id)} name={m.name} phone={m.phone} role="a property manager" property={m.properties?.[0]?.name} inviter={useAuthStore.getState().user?.name} />
+          </div>
+          <button
+            type="button"
+            disabled={setStatus.isPending}
+            onClick={() => { setActionsOpen(false); setStatus.mutate(m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE') }}
+            className={`pressable flex items-center gap-3 rounded-2xl border p-3.5 text-left ${m.status === 'ACTIVE' ? 'border-danger/30 bg-danger-bg/60 hover:border-danger' : 'border-brand/30 bg-brand-soft/60 hover:border-brand'}`}
+          >
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${m.status === 'ACTIVE' ? 'bg-danger text-white' : 'bg-brand text-white'}`}>
+              {m.status === 'ACTIVE' ? <ShieldAlert size={18} /> : <ShieldCheck size={18} />}
+            </span>
+            <span>
+              <span className={`block text-sm font-semibold ${m.status === 'ACTIVE' ? 'text-danger' : 'text-brand'}`}>{m.status === 'ACTIVE' ? 'Suspend manager' : 'Reactivate manager'}</span>
+              <span className="block text-xs text-ink-600">{m.status === 'ACTIVE' ? 'Temporarily block sign-in access' : 'Allow sign-in again'}</span>
+            </span>
+          </button>
+        </div>
+      </Modal>
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Assign another property" wide>
         <div className="grid gap-4">
           <Field label="Property" required>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Eye, Pencil, Printer } from 'lucide-react'
+import { Eye, MoreHorizontal, Pencil, Printer, Sparkles } from 'lucide-react'
+import { Modal } from '../../components/modals/Modal'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { foodMenuApi, propertyApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Field, PageHeader, Select, TableSkeleton } from '../../components/ui'
@@ -22,6 +23,7 @@ export function FoodMenuPage() {
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, retry: false })
   const list = asArray(properties.data)
   const [chosen, setChosen] = useState('')
+  const [actionsOpen, setActionsOpen] = useState(false)
   const propertyId = chosen || currentPropertyId || list[0]?._id || ''
   const query = useQuery({ queryKey: ['food-menu', propertyId], queryFn: () => foodMenuApi.get(propertyId), enabled: Boolean(propertyId), refetchOnWindowFocus: false })
   const [form, setForm] = useState(null)
@@ -66,17 +68,70 @@ export function FoodMenuPage() {
         description="A weekly menu for each property. Residents see it in their app."
         actions={
           <>
-            <Button variant="secondary" disabled={!form} onClick={() => { setEditing(false); setTimeout(printArea, 100) }}><Printer size={16} /> Print or save</Button>
-            {editable ? (
-              <>
-                <Button variant="secondary" disabled={!form} onClick={useStandard}>Fill a sample menu</Button>
-                <Button variant="secondary" disabled={!form} onClick={() => setEditing((v) => !v)}>{editing ? <><Eye size={16} /> Preview</> : <><Pencil size={16} /> Edit text</>}</Button>
-                <Button loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
-              </>
-            ) : null}
+            {/* Mobile: compact 1 row */}
+            <div className="flex w-full items-center gap-2 sm:hidden">
+              {editable ? (
+                <>
+                  <Button size="sm" variant="secondary" className="flex-1" disabled={!form} onClick={() => setEditing((v) => !v)}>
+                    {editing ? <><Eye size={15} /> Preview</> : <><Pencil size={15} /> Edit</>}
+                  </Button>
+                  <Button size="sm" className="flex-1" loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>
+                    Save menu
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="secondary" className="flex-1" disabled={!form} onClick={() => { setEditing(false); setTimeout(printArea, 100) }}>
+                  <Printer size={15} /> Print or save
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={() => setActionsOpen(true)} aria-label="More menu actions">
+                <MoreHorizontal size={16} />
+              </Button>
+            </div>
+            {/* Desktop / Tablet */}
+            <div className="hidden flex-wrap items-center gap-2 sm:flex">
+              <Button variant="secondary" disabled={!form} onClick={() => { setEditing(false); setTimeout(printArea, 100) }}><Printer size={16} /> Print or save</Button>
+              {editable ? (
+                <>
+                  <Button variant="secondary" disabled={!form} onClick={useStandard}>Fill a sample menu</Button>
+                  <Button variant="secondary" disabled={!form} onClick={() => setEditing((v) => !v)}>{editing ? <><Eye size={16} /> Preview</> : <><Pencil size={16} /> Edit text</>}</Button>
+                  <Button loading={save.isPending} disabled={!form || !form.meals.length} onClick={() => save.mutate()}>Save menu</Button>
+                </>
+              ) : null}
+            </div>
           </>
         }
       />
+      <Modal open={actionsOpen} title="Food menu actions" onClose={() => setActionsOpen(false)}>
+        <div className="grid gap-2.5">
+          <button
+            type="button"
+            disabled={!form}
+            onClick={() => { setActionsOpen(false); setEditing(false); setTimeout(printArea, 100) }}
+            className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40 disabled:opacity-50"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Printer size={18} /></span>
+            <span>
+              <span className="block text-sm font-semibold text-ink-950">Print or save PDF</span>
+              <span className="block text-xs text-ink-600">Download or print the weekly menu poster</span>
+            </span>
+          </button>
+          {editable ? (
+            <button
+              type="button"
+              disabled={!form}
+              onClick={() => { setActionsOpen(false); useStandard() }}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40 disabled:opacity-50"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400"><Sparkles size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Fill a sample menu</span>
+                <span className="block text-xs text-ink-600">Pre-fill a standard weekly menu to customize</span>
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </Modal>
       <Card className="grid gap-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Property">

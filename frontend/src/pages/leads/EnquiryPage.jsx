@@ -158,6 +158,12 @@ function DetailModal({ id, onClose, onDone, editable }) {
     onSuccess: (data) => { qc.setQueryData(['enquiry', id], data); setNote(''); setClosing(false); onDone(); toast.success('Saved.') },
     onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
   })
+  const remove = useMutation({
+    mutationFn: () => enquiryApi.remove(id),
+    onSuccess: () => { qc.removeQueries({ queryKey: ['enquiry', id] }); onDone(); onClose(); toast.success('Lead deleted.') },
+    onError: (err) => toast.error(err.message),
+  })
+  const canRemove = can(useAuthStore.getState().user, PERMISSIONS.REMOVE_BOOKINGS)
   const e = query.data
   const digits = String(e?.phone || '').replace(/\D/g, '')
   const openBooking = e?.booking && ['PENDING', 'CONFIRMED'].includes(e.booking.status)
@@ -195,6 +201,9 @@ function DetailModal({ id, onClose, onDone, editable }) {
           {closing ? <LostReason saving={update.isPending} onCancel={() => setClosing(false)} onSave={(lostReason) => update.mutate({ status: 'LOST', lostReason })} /> : null}
           {e.status === 'LOST' && e.lostReason ? <p className="text-sm text-ink-700"><strong>Not joining:</strong> {e.lostReason}</p> : null}
           <LeadReferral enquiry={e} editable={editable} saving={update.isPending} onSave={(referral, close) => update.mutate({ referral }, { onSuccess: close })} />
+          {canRemove && !openBooking && e.status !== 'CONVERTED' ? (
+            <div className="flex justify-end"><Button type="button" size="sm" variant="danger" loading={remove.isPending} onClick={() => { if (window.confirm(`Delete the lead for ${e.name}? This cannot be undone.`)) remove.mutate() }}>Delete this lead</Button></div>
+          ) : null}
           <Visits enquiry={e} editable={editable} onSaved={saved} />
           <div className="grid gap-2">
             <h3 className="font-semibold text-ink-950">Notes</h3>

@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { bedApi, propertyApi, roomApi, tenantApi, allocationApi } from '../../services/apis'
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
+import { MoreHorizontal, Pencil, Plus, PowerOff } from 'lucide-react'
 import { RoomMap } from './RoomMap'
-import { ConfirmDialog } from '../../components/modals/Modal'
+import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
 import { formatDate, nameOf } from '../../utils/format'
@@ -232,6 +233,7 @@ export function RoomDetailPage() {
   const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const room = useQuery({ queryKey: ['room', roomId], queryFn: () => roomApi.get(roomId) })
   const beds = useQuery({ queryKey: ['beds', roomId], queryFn: () => bedApi.listByRoom(roomId) })
   const allocations = useQuery({ queryKey: ['allocations'], queryFn: () => allocationApi.list() })
@@ -256,24 +258,40 @@ export function RoomDetailPage() {
         description={r ? `${nameOf(r.property)} · Floor ${r.floor} · ${r.type}` : ''}
         actions={
           <>
-            {can(user, PERMISSIONS.EDIT_ROOMS) ? (
-              <Link to={`/rooms/${roomId}/edit`}>
-                <Button variant="secondary">Edit</Button>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.ADD_ROOMS) ? (
-              <Link to={`/beds/new?roomId=${roomId}`}>
-                <Button>Add bed</Button>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
-              <>
-                <Button variant="secondary" onClick={() => setConfirm(true)}>
-                  Deactivate
+            {/* Mobile: compact 1 row */}
+            <div className="flex w-full items-center gap-2 sm:hidden">
+              {can(user, PERMISSIONS.ADD_ROOMS) ? (
+                <Link to={`/beds/new?roomId=${roomId}`} className="flex-1">
+                  <Button size="sm" className="w-full"><Plus size={15} /> Add bed</Button>
+                </Link>
+              ) : null}
+              {(can(user, PERMISSIONS.EDIT_ROOMS) || can(user, PERMISSIONS.REMOVE_ROOMS)) ? (
+                <Button size="sm" variant="secondary" onClick={() => setActionsOpen(true)}>
+                  <MoreHorizontal size={16} /> Actions
                 </Button>
-                <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
-              </>
-            ) : null}
+              ) : null}
+            </div>
+            {/* Desktop / Tablet */}
+            <div className="hidden flex-wrap items-center gap-2 sm:flex">
+              {can(user, PERMISSIONS.EDIT_ROOMS) ? (
+                <Link to={`/rooms/${roomId}/edit`}>
+                  <Button variant="secondary">Edit</Button>
+                </Link>
+              ) : null}
+              {can(user, PERMISSIONS.ADD_ROOMS) ? (
+                <Link to={`/beds/new?roomId=${roomId}`}>
+                  <Button>Add bed</Button>
+                </Link>
+              ) : null}
+              {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
+                <>
+                  <Button variant="secondary" onClick={() => setConfirm(true)}>
+                    Deactivate
+                  </Button>
+                  <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
+                </>
+              ) : null}
+            </div>
           </>
         }
       />
@@ -310,6 +328,38 @@ export function RoomDetailPage() {
           { key: 'startDate', header: 'Start', render: (a) => formatDate(a.startDate) },
         ]}
       />
+      <Modal open={actionsOpen} title={r ? `Room ${r.roomNumber} actions` : 'Room actions'} onClose={() => setActionsOpen(false)}>
+        <div className="grid gap-2.5">
+          {can(user, PERMISSIONS.EDIT_ROOMS) ? (
+            <Link to={`/rooms/${roomId}/edit`} onClick={() => setActionsOpen(false)} className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 hover:border-brand/40">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Pencil size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Edit room</span>
+                <span className="block text-xs text-ink-600">Change room number, floor, type or capacity</span>
+              </span>
+            </Link>
+          ) : null}
+          {can(user, PERMISSIONS.REMOVE_ROOMS) ? (
+            <>
+              <button
+                type="button"
+                onClick={() => { setActionsOpen(false); setConfirm(true) }}
+                className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 text-left hover:border-brand/40"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400"><PowerOff size={18} /></span>
+                <span>
+                  <span className="block text-sm font-semibold text-ink-950">Deactivate room</span>
+                  <span className="block text-xs text-ink-600">Hide from bookings without deleting history</span>
+                </span>
+              </button>
+              <div className="flex items-center justify-between rounded-2xl border border-danger/30 bg-danger-bg/50 p-3.5">
+                <span className="text-xs font-medium text-danger">Permanently remove this room</span>
+                <DeleteButton what={`room ${r?.roomNumber || ''} and its beds`} label="Delete room" run={() => roomApi.remove(roomId)} />
+              </div>
+            </>
+          ) : null}
+        </div>
+      </Modal>
       <ConfirmDialog
         open={confirm}
         title="Deactivate this room?"
@@ -366,6 +416,7 @@ export function BedDetailPage() {
   const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [bedNumber, setBedNumber] = useState('')
   const [status, setStatus] = useState('AVAILABLE')
   const bed = useQuery({ queryKey: ['bed', bedId], queryFn: () => bedApi.get(bedId) })
