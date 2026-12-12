@@ -93,6 +93,7 @@ export function CollectRent({ open, onClose }) {
             </p>
           ) : null}
           {query.data && !rows.length ? <Empty>{q ? 'Nobody with pending rent matches.' : 'No rent is pending.'}</Empty> : null}
+          {rows.length ? <p className="text-xs text-ink-600">Tap a name to take the payment.</p> : null}
           <ul className="max-h-[45vh] overflow-auto overscroll-contain">
             {rows.slice(0, 40).map((d) => (
               <li key={d.rentDueId} className="list-none">

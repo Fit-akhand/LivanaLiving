@@ -1,6 +1,7 @@
 // Two ways to change what a month's rent still needs, both with a note:
 //   adjustDue          a discount (takes money off) or an adjustment (takes off or adds)
 //   adjustFromSecurity the held security pays the rent while the resident still lives here
+import { recordChange } from './changeLogService.js'
 import mongoose from 'mongoose'
 import Deposit from '../models/Deposit.js'
 import Payment from '../models/Payment.js'
@@ -45,6 +46,7 @@ export const adjustDue = async ({ user, dueId, kind, change, note }) => {
     before: { billingMonth: due.billingMonth, amount: before }, after: { billingMonth: due.billingMonth, amount: after, type: kind, note },
     changedBy: user._id, changedByName: user.name,
   })
+  await recordChange({ user, area: 'RENT', property: due.property, action: `${kind === 'DISCOUNT' ? 'Discount' : 'Change'} of ₹${Math.abs(delta)} on ${due.billingMonth} rent for ${tenant?.name || 'a resident'}. Reason: ${note}` })
   return due
 }
 
@@ -85,5 +87,7 @@ export const adjustFromSecurity = async ({ user, dueId, amount, note }) => {
   } finally {
     await session.endSession()
   }
+  const who = await Tenant.findById(result.due.tenant).select('name').lean()
+  await recordChange({ user, area: 'SECURITY', property: result.due.property, action: `₹${amount} of ${who?.name || 'a resident'}'s security used for ${result.due.billingMonth} rent. Reason: ${note}` })
   return result
 }

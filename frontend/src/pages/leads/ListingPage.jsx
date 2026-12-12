@@ -103,7 +103,7 @@ export function ListingPage() {
         {query.isLoading ? <TableSkeleton rows={3} /> : null}
         {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
         {items.map((item) => <ListingCard key={item.property._id} item={item} orgSlug={orgSlug} />)}
-        {query.data && !items.length ? <EmptyState title="Add a property first" /> : null}
+        {query.data && !items.length ? <EmptyState title="Add a property first" description="Go to Properties and add one, then come back here." /> : null}
       </div>
     </div>
   )

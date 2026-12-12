@@ -36,6 +36,7 @@ import residentRoutes from './routes/residentRoutes.js'
 import foodMenuRoutes from './routes/foodMenuRoutes.js'
 import listingRoutes from './routes/listingRoutes.js'
 import pricingRoutes from './routes/pricingRoutes.js'
+import cspRoutes from './routes/cspRoutes.js'
 import changeLogRoutes from './routes/changeLogRoutes.js'
 import reservationRoutes from './routes/reservationRoutes.js'
 import supportRoutes from './routes/supportRoutes.js'
@@ -90,6 +91,9 @@ app.use(
 
 app.use(securityHeaders)
 app.use(sameOriginGuard(allowedOrigins))
+
+// Page-security reports come before the general body parser, because they use their own content types.
+app.use('/api/csp-reports', cspRoutes)
 
 // The owner's QR picture (up to 400 KB) travels with the payment settings, so that one route accepts a larger body.
 app.use('/api/payment-settings', express.json({ limit: '700kb' }))

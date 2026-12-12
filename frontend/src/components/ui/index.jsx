@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { cx } from '../../utils/format'
 
 const focusRing =
@@ -18,10 +19,10 @@ export function Button({
 }) {
   const variants = {
     primary: [
-      'bg-brand text-white',
-      'shadow-[0_1px_2px_rgba(18,26,47,.08),0_5px_14px_rgba(58,98,216,.18)]',
-      'hover:bg-brand-dark',
-      'hover:shadow-[0_4px_12px_rgba(18,26,47,.10),0_8px_22px_rgba(30,58,138,.24)]',
+      'bg-brand-gradient text-white',
+      'shadow-[0_2px_4px_rgba(18,26,47,.10),0_8px_20px_-4px_rgba(58,98,216,.38)]',
+      'hover:brightness-110 hover:-translate-y-px',
+      'hover:shadow-[0_4px_12px_rgba(18,26,47,.14),0_12px_26px_-4px_rgba(30,58,138,.42)]',
       'active:translate-y-px',
     ].join(' '),
 
@@ -68,7 +69,7 @@ export function Button({
       disabled={disabled || loading}
       className={cx(
         'inline-flex shrink-0 items-center justify-center gap-2',
-        'whitespace-nowrap font-medium tracking-[-0.01em] active:scale-[0.98]',
+        'whitespace-nowrap font-medium tracking-[-0.01em] active:scale-[0.96]',
         transition,
         focusRing,
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
@@ -130,16 +131,23 @@ export function Textarea({ className, ...props }) {
 
 export function Select({ className, children, ...props }) {
   return (
-    <select
-      className={cx(
-        'h-11 w-full appearance-none rounded-xl px-3.5 text-[15px]',
-        controlBase,
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </select>
+    <div className={cx('relative w-full', className)}>
+      <select
+        className={cx(
+          'h-11 w-full appearance-none rounded-xl pl-3.5 pr-9 text-[15px]',
+          controlBase
+        )}
+        {...props}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        size={16}
+        strokeWidth={2}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400"
+      />
+    </div>
   )
 }
 
@@ -515,7 +523,7 @@ export function Tabs({
 }) {
   return (
     <div
-      className="flex gap-1 overflow-x-auto border-b border-line"
+      className="-mx-1 flex snap-x gap-1 overflow-x-auto border-b border-line px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       role="tablist"
       aria-label="Sections"
     >
@@ -529,11 +537,11 @@ export function Tabs({
             role="tab"
             aria-selected={active}
             className={cx(
-              'relative whitespace-nowrap px-4 py-3 text-sm font-medium',
+              'relative shrink-0 snap-start whitespace-nowrap px-3.5 py-3 text-sm font-semibold active:scale-95',
               transition,
               focusRing,
               active
-                ? 'text-ink-950'
+                ? 'text-brand'
                 : 'text-ink-600 hover:text-ink-950'
             )}
             onClick={() => onChange(tab.id)}
@@ -543,6 +551,41 @@ export function Tabs({
             {active ? (
               <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" />
             ) : null}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function FilterPills({ options, value, onChange, label = 'Filter', className }) {
+  return (
+    <div
+      className={cx(
+        '-mx-1 flex snap-x items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        className
+      )}
+      role="group"
+      aria-label={label}
+    >
+      {options.map((opt) => {
+        const id = typeof opt === 'string' ? opt : opt.value
+        const text = typeof opt === 'string' ? opt : opt.label
+        const active = value === id
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(id)}
+            className={cx(
+              'pressable shrink-0 snap-start rounded-full border px-3.5 py-1.5 text-xs font-semibold sm:text-[13px]',
+              active
+                ? 'border-transparent bg-brand-gradient text-white shadow-[0_4px_12px_-2px_rgba(58,98,216,.38)]'
+                : 'border-line bg-card text-ink-700 hover:border-ink-300 hover:text-ink-950'
+            )}
+          >
+            {text}
           </button>
         )
       })}

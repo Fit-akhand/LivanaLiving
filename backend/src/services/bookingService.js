@@ -1,3 +1,4 @@
+import { referenceUsedElsewhere } from './transactionReferences.js'
 import { qrOf } from '../utils/bankRules.js'
 import mongoose from 'mongoose'
 
@@ -262,6 +263,9 @@ export const createBooking = async ({ user, data }) => {
   const { propertyId } = data
   await checkPropertyAccess({ user, propertyId, permission: PERMISSIONS.MANAGE_BOOKINGS })
   if (data.receipt) await requireCollect(user, propertyId)
+  if (data.receipt?.reference && (await referenceUsedElsewhere({ organization: user.organization, reference: data.receipt.reference }))) {
+    throw createError('This transaction number has already been recorded.', 409)
+  }
 
   let enquiry = null
   if (data.enquiryId) {
@@ -428,6 +432,9 @@ export const addReceipt = async ({ user, id, receipt }) => {
   const booking = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
   mustBeOpen(booking)
   await requireCollect(user, booking.property)
+  if (receipt.reference && (await referenceUsedElsewhere({ organization: user.organization, reference: receipt.reference, tenantId: booking.tenant, bookingId: booking._id }))) {
+    throw createError('This transaction number has already been recorded.', 409)
+  }
 
   const paid = tokenPaid(booking) + receipt.amount
   if (booking.amount > 0 && paid > booking.amount) {

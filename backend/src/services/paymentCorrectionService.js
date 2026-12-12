@@ -10,7 +10,7 @@ import { todayInIndia } from '../utils/passRules.js'
 import { isDepositAdjusted } from './monthlyCollection.js'
 import { useAdvances } from './advanceService.js'
 import { accessiblePropertyIds, createError } from './access.js'
-import { referenceUsedByOther } from '../utils/transactionReferences.js'
+import { referenceUsedElsewhere } from './transactionReferences.js'
 
 const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`
 
@@ -48,7 +48,7 @@ export const correctPayment = async ({ user, paymentId, data }) => {
       const paymentDate = data.paymentDate ? new Date(`${data.paymentDate}T00:00:00+05:30`) : payment.paymentDate
       const reference = data.transactionReference === undefined ? payment.transactionReference : data.transactionReference || null
       if (method === 'UPI' && reference && reference !== payment.transactionReference
-        && (await referenceUsedByOther({ organization: user.organization, reference, tenantId: payment.tenant }))) {
+        && (await referenceUsedElsewhere({ organization: user.organization, reference, tenantId: payment.tenant }))) {
         throw createError('A payment with this transaction reference already exists.', 409)
       }
 

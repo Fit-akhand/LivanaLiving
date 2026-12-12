@@ -410,7 +410,7 @@ export const updateTenant = async ({ user, tenantId, tenantData }) => {
   await tenant.save();
 
   await recordChange({
-    user, area: 'RESIDENT', action: 'Resident details changed', subject: tenant.name, property: propertyId,
+    user, area: 'TENANT', action: 'Resident details changed', subject: tenant.name, property: propertyId,
     fields: diffFields(before, tenant, Object.keys(before)),
   });
 

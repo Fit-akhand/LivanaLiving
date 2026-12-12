@@ -107,7 +107,9 @@ export function TenantDashboardPage() {
       </Greeting>
 
       {/* A phone's own look: a resident pass with the rent on it. */}
-      <section aria-label="Resident pass" className="rounded-3xl border border-white/10 bg-gradient-to-br from-navy-800 via-navy-900 to-navy-950 p-5 text-white shadow-[0_14px_36px_rgba(10,18,48,.35)] sm:hidden">
+      <section aria-label="Resident pass" className="hero-gradient relative overflow-hidden rounded-3xl border border-[#d9bc6a]/30 p-5 text-white shadow-[0_18px_42px_-8px_rgba(16,27,69,.46)] sm:hidden">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[#7aa0ff]/25 blur-2xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-[#e5c976]/15 blur-2xl" aria-hidden="true" />
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">Resident pass</p>
         <p className="mt-1 truncate font-display text-2xl font-semibold text-white">{data.property || 'Your home'}</p>
         <p className="text-sm text-white/80">{stay ? `Room ${stay.roomNumber} · Bed ${stay.bedNumber}` : 'Bed not given yet'}</p>

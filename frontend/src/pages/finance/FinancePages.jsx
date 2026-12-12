@@ -8,7 +8,7 @@ import {
   rentApi,
   tenantApi,
 } from '../../services/apis'
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, StatCard, StatusBadge, TableSkeleton, Tabs, Textarea } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Field, FilterPills, Input, PageHeader, Select, StatCard, StatusBadge, TableSkeleton, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { UpiPhoto } from '../../components/money/UpiPhoto'
@@ -91,12 +91,20 @@ export function RentPage() {
           </div>
         </div>
       </Modal>
-      <div className="mb-4">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All dues</option>
-          {['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
-        </Select>
-      </div>
+      <FilterPills
+        className="mb-4"
+        label="Rent status"
+        options={[
+          { value: '', label: 'All dues' },
+          { value: 'PENDING', label: 'Pending' },
+          { value: 'PARTIAL', label: 'Partial' },
+          { value: 'OVERDUE', label: 'Overdue' },
+          { value: 'PAID', label: 'Paid' },
+          { value: 'CANCELLED', label: 'Cancelled' },
+        ]}
+        value={status}
+        onChange={setStatus}
+      />
       <DataTable
         loading={dues.isLoading}
         error={dues.error}
@@ -232,7 +240,10 @@ export function RentDueDetailPage() {
         title={due ? `Rent ${due.billingMonth}` : 'Rent due'}
         actions={
           can(user, PERMISSIONS.COLLECT_RENT) ? (
-            <Button onClick={() => setPayOpen(true)}>Collect payment</Button>
+            <Button onClick={() => {
+              if (due) setPay((p) => ({ ...p, amount: p.amount || String(Math.max(0, due.amount - due.paidAmount)) }))
+              setPayOpen(true)
+            }}>Collect payment</Button>
           ) : null
         }
       />
@@ -297,17 +308,29 @@ export function PaymentListPage() {
   return (
     <div>
       <PageHeader title="Payments" />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          {['PENDING', 'VERIFIED', 'REJECTED'].map((s) => <option key={s}>{s}</option>)}
-        </Select>
-        <Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          <option value="">All methods</option>
-          <option>CASH</option>
-          <option>UPI</option>
-          <option value="ONLINE">Bank transfer</option>
-        </Select>
+      <div className="mb-4 grid gap-3">
+        <FilterPills
+          label="Payment status"
+          options={[
+            { value: '', label: 'All statuses' },
+            { value: 'PENDING', label: 'Waiting to verify' },
+            { value: 'VERIFIED', label: 'Verified' },
+            { value: 'REJECTED', label: 'Rejected' },
+          ]}
+          value={status}
+          onChange={setStatus}
+        />
+        <FilterPills
+          label="Payment method"
+          options={[
+            { value: '', label: 'All methods' },
+            { value: 'UPI', label: 'UPI' },
+            { value: 'CASH', label: 'Cash' },
+            { value: 'ONLINE', label: 'Bank transfer' },
+          ]}
+          value={method}
+          onChange={setMethod}
+        />
       </div>
       <DataTable
         loading={query.isLoading}

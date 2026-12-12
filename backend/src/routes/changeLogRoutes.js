@@ -10,7 +10,7 @@ const router = express.Router()
 router.use(protect)
 
 router.get('/', validateQuery(z.object({
-  area: z.enum(['RESIDENT', 'ROOM', 'RENT', 'SECURITY', 'OTHER']).optional(),
+  area: z.enum(['TENANT', 'ROOM', 'RENT', 'SECURITY', 'OTHER']).optional(),
   propertyId: objectId.optional(),
   limit: z.coerce.number().int().min(1).max(300).optional(),
 }).strict()), handle((req) => listChanges({ user: req.user, ...req.validatedQuery })))

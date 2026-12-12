@@ -1,4 +1,4 @@
-import { referenceUsedByOther } from '../utils/transactionReferences.js'
+import { referenceUsedElsewhere } from './transactionReferences.js'
 // Rent paid early: taking it, using it for rent, giving it back and adding it up.
 import mongoose from 'mongoose'
 import Advance from '../models/Advance.js'
@@ -130,7 +130,7 @@ export const takeAdvance = async ({ user, data }) => {
   const receivedOn = data.receivedOn || todayInIndia()
   if (receivedOn > todayInIndia()) throw createError('The date cannot be in the future.', 400)
   const reference = data.reference || null
-  if (reference && (await referenceUsedByOther({ organization: user.organization, reference, tenantId: tenant._id }))) throw createError('This transaction number has already been recorded.', 409)
+  if (reference && (await referenceUsedElsewhere({ organization: user.organization, reference, tenantId: tenant._id }))) throw createError('This transaction number has already been recorded.', 409)
 
   const advance = await Advance.create({
     organization: user.organization, property: tenant.property, tenant: tenant._id,
@@ -240,7 +240,7 @@ export const updateAdvance = async ({ user, id, data }) => {
   const amount = data.amount ?? found.amount
   if (amount < found.returned) throw createError(`${rupees(found.returned)} was already given back, so the amount cannot be less than that.`, 400)
   const reference = data.reference === undefined ? found.reference : data.reference || null
-  if (reference && reference !== found.reference && (await referenceUsedByOther({ organization: user.organization, reference, tenantId: found.tenant?._id || found.tenant }))) throw createError('This transaction number has already been recorded.', 409)
+  if (reference && reference !== found.reference && (await referenceUsedElsewhere({ organization: user.organization, reference, tenantId: found.tenant?._id || found.tenant }))) throw createError('This transaction number has already been recorded.', 409)
 
   const changes = []
   for (const [field, label] of [['amount', 'amount'], ['method', 'paid by'], ['reference', 'transaction number'], ['receivedOn', 'date'], ['forMonth', 'month'], ['note', 'note']]) {

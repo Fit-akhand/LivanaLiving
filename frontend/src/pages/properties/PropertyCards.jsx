@@ -33,7 +33,7 @@ export function PropertyListPage() {
       <div className="mb-4 max-w-sm"><Input type="search" placeholder="Search name or city…" aria-label="Search properties" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       {query.isLoading ? <TableSkeleton rows={4} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
-      {query.data && !rows.length ? <EmptyState title="No properties found" /> : null}
+      {query.data && !rows.length ? <EmptyState title="No properties found" description="Change the search or the filter, or add a property." /> : null}
       <CardGrid>
         {rows.map((p) => (
           <li key={p._id} className="min-w-0">

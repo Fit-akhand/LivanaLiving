@@ -118,7 +118,7 @@ export function ExpenseSummary({ propertyId, category }) {
               <Breakdown title="Paid to" total={data.total} rows={data.byPaidTo.map((r) => ({ ...r, key: r.name || '-', label: r.name || 'Not written' }))} />
               <Breakdown title="Added by" total={data.total} rows={data.byPerson.map((r) => ({ ...r, key: `${r.name}-${r.role}`, label: r.name, detail: roleWord(r.role) }))} />
             </div>
-          ) : <EmptyState title="No expenses in these dates" />}
+          ) : <EmptyState title="No expenses in these dates" description="Choose other dates, or record an expense." />}
           {taken ? (
             <>
               <h2 className="mt-2 font-display text-xl text-ink-950">Advance rent from residents</h2>

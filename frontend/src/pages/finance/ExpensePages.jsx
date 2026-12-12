@@ -1,8 +1,9 @@
+import { StepActions, StepProgress } from '../../components/ui/Steps'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expenseApi, propertyApi } from '../../services/apis'
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, StatCard, StatusBadge, TableSkeleton, Tabs, Textarea } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Field, FilterPills, Input, PageHeader, Select, StatCard, StatusBadge, TableSkeleton, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { ExpenseSummary } from '../../components/money/ExpenseSummary'
@@ -60,7 +61,7 @@ function DailyExpenses({ propertyId, category }) {
               </ul>
             </Card>
           ))}
-          {!data.days.length ? <EmptyState title="No expenses in this month" /> : null}
+          {!data.days.length ? <EmptyState title="No expenses in this month" description="Press “Record expense” to add the first one." /> : null}
         </>
       ) : null}
     </div>
@@ -126,7 +127,10 @@ export function ExpenseFormPage() {
 function ExpenseForm({ expense }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, enabled: !expense })
+  const propertyList = asArray(properties.data)
+  const autoPropertyId = currentPropertyId || (propertyList.length === 1 ? propertyList[0]._id : '')
   const [form, setForm] = useState(() => ({
     propertyId: '',
     category: expense?.category || 'MAINTENANCE',
@@ -137,12 +141,13 @@ function ExpenseForm({ expense }) {
     paidTo: expense?.paidTo || '',
     description: expense?.description || '',
   }))
+  const effectivePropertyId = form.propertyId || autoPropertyId
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
   const [error, setError] = useState('')
   const mutation = useMutation({
     mutationFn: () => {
-      const { propertyId, ...fields } = { ...form, amount: Number(form.amount), otherType: form.category === 'OTHER' ? form.otherType.trim() : null }
-      return expense ? expenseApi.update(expense._id, fields) : expenseApi.create({ propertyId, ...fields })
+      const { propertyId: _ignored, ...fields } = { ...form, amount: Number(form.amount), otherType: form.category === 'OTHER' ? form.otherType.trim() : null }
+      return expense ? expenseApi.update(expense._id, fields) : expenseApi.create({ propertyId: effectivePropertyId, ...fields })
     },
     onSuccess: (saved) => {
       toast.success(expense ? 'Changes saved.' : 'Expense recorded successfully.')
@@ -153,44 +158,78 @@ function ExpenseForm({ expense }) {
     },
     onError: (e) => setError(message(e)),
   })
+  // A new expense is taken in steps: what it was, how and when, then a last check. A change is one page.
+  const stepNames = ['What was it', 'How and when', 'Last check']
+  const [step, setStep] = useState(1)
+  const stepped = !expense
+  const checkWhat = () => {
+    if (!expense && !effectivePropertyId) return 'Choose the property.'
+    if (!(Number(form.amount) > 0)) return 'Enter the amount.'
+    if (form.category === 'OTHER' && !form.otherType.trim()) return 'Say what type of expense this is.'
+    return ''
+  }
   const submit = (e) => {
     e.preventDefault()
     setError('')
-    if (!expense && !form.propertyId) return setError('Choose the property.')
-    if (!(Number(form.amount) > 0)) return setError('Enter the amount.')
-    if (form.category === 'OTHER' && !form.otherType.trim()) return setError('Say what type of expense this is.')
+    const problem = checkWhat()
+    if (problem) {
+      if (stepped) setStep(1)
+      return setError(problem)
+    }
+    if (stepped && step < stepNames.length) {
+      setStep(step + 1)
+      return window.scrollTo({ top: 0 })
+    }
     return mutation.mutate()
   }
+  const showWhat = !stepped || step === 1
+  const showHow = !stepped || step === 2
+  const showCheck = stepped && step === 3
+  const propertyName = propertyList.find((p) => p._id === effectivePropertyId)?.name
+  const categoryOptions = [...EXPENSE_CATEGORIES, ...(expense && !EXPENSE_CATEGORIES.includes(expense.category) ? [expense.category] : [])].map((c) => ({ value: c, label: words(c) }))
+  const methodOptions = MONEY_METHODS.map((m) => ({ value: m, label: words(m) }))
   return (
     <div className="mx-auto max-w-xl">
       <PageHeader title={expense ? 'Change expense' : 'Record expense'} description={expense ? 'Your name and what you change are saved with the expense.' : 'Your name is saved with the expense.'} />
-      <Card className="p-6">
+      <Card className="p-5 sm:p-6">
         <form className="grid gap-4" onSubmit={submit}>
-          {expense ? <p className="text-sm text-ink-600">Property: <strong className="text-ink-950">{nameOf(expense.property)}</strong></p> : (
-            <Field label="Property" required>
-              <Select value={form.propertyId} onChange={set('propertyId')}>
-                <option value="">Select</option>
-                {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-              </Select>
+          {stepped ? <StepProgress names={stepNames} step={step} /> : null}
+          {showWhat ? <>
+            {expense ? <p className="text-sm text-ink-600">Property: <strong className="text-ink-950">{nameOf(expense.property)}</strong></p> : (
+              <Field label="Property" required>
+                <Select value={effectivePropertyId} onChange={set('propertyId')}>
+                  <option value="">Select property…</option>
+                  {propertyList.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+                </Select>
+              </Field>
+            )}
+            <Field label="Category">
+              <FilterPills label="Expense category" options={categoryOptions} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
             </Field>
-          )}
-          <Field label="Category">
-            <Select value={form.category} onChange={set('category')}>
-              {[...EXPENSE_CATEGORIES, ...(expense && !EXPENSE_CATEGORIES.includes(expense.category) ? [expense.category] : [])].map((c) => <option key={c} value={c}>{words(c)}</option>)}
-            </Select>
-          </Field>
-          {form.category === 'OTHER' ? <Field label="What type" required hint="For example: pooja items, pest control."><Input maxLength={60} value={form.otherType} onChange={set('otherType')} required /></Field> : null}
-          <Field label="Amount (₹)" required><Input type="number" min="1" step="any" inputMode="decimal" value={form.amount} onChange={set('amount')} /></Field>
-          <Field label="Paid to / where" hint="Shop, person or place. For example: Sharma Electricals, Kitchen, Room 101."><Input maxLength={120} value={form.paidTo} onChange={set('paidTo')} /></Field>
-          <Field label="Paid by">
-            <Select value={form.paymentMethod} onChange={set('paymentMethod')}>
-              {MONEY_METHODS.map((m) => <option key={m} value={m}>{words(m)}</option>)}
-            </Select>
-          </Field>
-          <Field label="Date"><DateInput value={form.expenseDate} onChange={set('expenseDate')} /></Field>
-          <Field label="What was it for"><Textarea maxLength={500} value={form.description} onChange={set('description')} /></Field>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" loading={mutation.isPending}>Save</Button>
+            {form.category === 'OTHER' ? <Field label="What type" required hint="For example: pooja items, pest control."><Input maxLength={60} value={form.otherType} onChange={set('otherType')} required /></Field> : null}
+            <Field label="Amount (₹)" required><Input type="number" min="1" step="any" inputMode="decimal" placeholder="0" value={form.amount} onChange={set('amount')} /></Field>
+          </> : null}
+          {showHow ? <>
+            <Field label="Paid by">
+              <FilterPills label="Payment method" options={methodOptions} value={form.paymentMethod} onChange={(v) => setForm({ ...form, paymentMethod: v })} />
+            </Field>
+            <Field label="Date"><DateInput value={form.expenseDate} onChange={set('expenseDate')} /></Field>
+            <Field label="Paid to / where" hint="Shop, person or place. For example: Sharma Electricals, Kitchen, Room 101."><Input maxLength={120} value={form.paidTo} onChange={set('paidTo')} /></Field>
+            <Field label="What was it for"><Textarea maxLength={500} placeholder="Short note about this expense…" value={form.description} onChange={set('description')} /></Field>
+          </> : null}
+          {showCheck ? (
+            <dl className="divide-y divide-line text-sm">
+              {[
+                ['Property', propertyName], ['Category', form.category === 'OTHER' ? form.otherType : words(form.category)],
+                ['Amount', formatINR(Number(form.amount || 0))], ['Paid by', words(form.paymentMethod)], ['Date', formatDate(form.expenseDate)],
+                ['Paid to', form.paidTo], ['Note', form.description],
+              ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-2"><dt className="text-ink-600">{k}</dt><dd className="text-right font-medium text-ink-950">{v || '-'}</dd></div>)}
+            </dl>
+          ) : null}
+          {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+          {stepped
+            ? <StepActions onBack={() => (step === 1 ? navigate(-1) : setStep(step - 1))} last={step === stepNames.length} finalLabel="Save expense" loading={mutation.isPending} />
+            : <Button type="submit" size="lg" loading={mutation.isPending}>Save expense</Button>}
         </form>
       </Card>
     </div>

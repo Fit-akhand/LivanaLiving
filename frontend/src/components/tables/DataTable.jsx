@@ -39,7 +39,7 @@ export function DataTable({
     return (
       <EmptyState
         title={emptyTitle}
-        description={emptyDescription}
+        description={emptyDescription || 'Nothing to show yet. It will appear here once something is added.'}
         action={emptyAction}
       />
     )
@@ -169,7 +169,7 @@ export function DataTable({
             'rounded-2xl border border-line bg-card p-4',
             'shadow-[var(--ll-shadow)]',
             'transition-all duration-200',
-            opens && 'hover:border-brand/35 active:scale-[0.99]'
+            opens && 'pressable hover:border-brand/35'
           )
 
           if (href && actions.length) {

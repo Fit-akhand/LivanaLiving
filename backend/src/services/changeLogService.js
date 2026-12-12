@@ -1,5 +1,6 @@
 import ChangeLog from '../models/ChangeLog.js'
-import { createError, isOwner } from './access.js'
+import { PERMISSIONS } from '../constants/permissions.js'
+import { accessiblePropertyIds, createError, isOwner } from './access.js'
 
 // What changed between two versions of a record, for the named fields only.
 export const diffFields = (before, after, names) =>
@@ -9,7 +10,6 @@ export const diffFields = (before, after, names) =>
 
 // Writing the log must never stop the change itself, so a failure is only reported.
 export const recordChange = async ({ user, area, action, subject = null, property = null, fields = [] }) => {
-  if (!fields.length && area !== 'OTHER') return null
   try {
     return await ChangeLog.create({
       organization: user.organization, property, area, action, subject, fields,
@@ -22,8 +22,16 @@ export const recordChange = async ({ user, area, action, subject = null, propert
 }
 
 export const listChanges = async ({ user, area, propertyId, limit = 100 }) => {
-  if (!isOwner(user)) throw createError('Only the owner can see the change log.', 403)
-  const filter = { organization: user.organization, ...(area ? { area } : {}), ...(propertyId ? { property: propertyId } : {}) }
+  const filter = { organization: user.organization, ...(area ? { area } : {}) }
+  if (isOwner(user)) {
+    if (propertyId) filter.property = propertyId
+  } else if (user.role === 'PROPERTY_MANAGER') {
+    const allowed = (await accessiblePropertyIds(user, PERMISSIONS.VIEW_TENANTS)).map(String)
+    if (propertyId && !allowed.includes(String(propertyId))) throw createError('You are not assigned to this property.', 403)
+    filter.property = propertyId || { $in: allowed }
+  } else {
+    throw createError('Only the owner and managers can see the change log.', 403)
+  }
   const changes = await ChangeLog.find(filter).sort({ createdAt: -1 }).limit(limit).populate('property', 'name').lean()
   return { changes }
 }

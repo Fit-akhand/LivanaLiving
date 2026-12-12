@@ -76,7 +76,7 @@ export const NAV_GROUPS = [
     items: [
       { to: '/payroll', label: 'Payroll', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/rent-rules', label: 'Rent rules', roles: [ROLES.BUSINESS_OWNER] },
-      { to: '/change-log', label: 'Change log', roles: [ROLES.BUSINESS_OWNER] },
+      { to: '/change-log', label: 'Change log', permission: PERMISSIONS.VIEW_TENANTS, roles: [ROLES.BUSINESS_OWNER, ROLES.PROPERTY_MANAGER] },
       { to: '/payment-settings', label: 'Payment settings', permission: PERMISSIONS.VIEW_PAYMENT_SETTINGS, alsoRoles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },
       { to: '/notification-settings', label: 'Reminders & alerts', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/organization', label: 'Organization', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD] },

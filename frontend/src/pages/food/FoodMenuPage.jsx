@@ -57,7 +57,7 @@ export function FoodMenuPage() {
     toast.success('Sample menu filled in. Change it to the real menu, clear the note, then press “Save menu”.')
   }
 
-  if (properties.data && !list.length) return <EmptyState title="Add a property first" />
+  if (properties.data && !list.length) return <EmptyState title="Add a property first" description="Go to Properties and add one, then set its food menu." />
 
   return (
     <div>

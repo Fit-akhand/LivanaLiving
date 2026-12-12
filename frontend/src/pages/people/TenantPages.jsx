@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { advanceApi, allocationApi, bedApi, complaintApi, paymentApi, propertyApi, rentApi, roomApi, tenantApi, enquiryApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
+import { Button, Card, Field, FilterPills, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
@@ -30,6 +30,10 @@ export function TenantListPage() {
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
   const [status, setStatus] = useState('ACTIVE')
   const [search, setSearch] = useState('')
+  const navigate = useNavigate()
+  const [choosing, setChoosing] = useState(false)
+  const canExisting = can(user, PERMISSIONS.ADD_TENANTS)
+  const canNew = can(user, PERMISSIONS.MANAGE_BOOKINGS)
   const tenants = useQuery({
     queryKey: ['tenants', 'cards', { propertyId, status }],
     queryFn: () => tenantApi.cards({ status, ...(propertyId ? { propertyId } : {}) }),
@@ -47,26 +51,37 @@ export function TenantListPage() {
         description="New residents are added from Bookings; people already living here are added from a vacant bed on the Floor map."
         actions={
           <>
-            {can(user, PERMISSIONS.ADD_TENANTS) ? (
-              <Link to="/rooms">
-                <Button variant="secondary">Add existing resident</Button>
-              </Link>
-            ) : null}
-            {can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
-              <Link to="/bookings/new">
-                <Button>New booking</Button>
-              </Link>
+            {canExisting || canNew ? (
+              <Button onClick={() => (canExisting && canNew ? setChoosing(true) : navigate(canNew ? '/bookings/new' : '/rooms'))}>Add resident</Button>
             ) : null}
           </>
         }
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Input placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select value={status} aria-label="Show tenants by status" onChange={(e) => setStatus(e.target.value)}>
-          {Object.entries({ ACTIVE: 'Active', NOTICE_PERIOD: 'On notice', LEFT: 'Left', ALL: 'All' }).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </Select>
+      <Modal open={choosing} title="Who are you adding?" onClose={() => setChoosing(false)}>
+        <div className="grid gap-3">
+          <button type="button" onClick={() => navigate('/bookings/new')} className="rounded-2xl border border-line p-4 text-left active:bg-brand-soft/50">
+            <span className="block font-display text-lg text-ink-950">Someone new</span>
+            <span className="block text-sm text-ink-600">Make a booking, then move them in.</span>
+          </button>
+          <button type="button" onClick={() => navigate('/rooms')} className="rounded-2xl border border-line p-4 text-left active:bg-brand-soft/50">
+            <span className="block font-display text-lg text-ink-950">Someone who already lives here</span>
+            <span className="block text-sm text-ink-600">On the Rooms map, tap a vacant bed and press “Add resident”.</span>
+          </button>
+        </div>
+      </Modal>
+      <div className="mb-4 grid gap-3">
+        <Input type="search" className="max-w-sm" placeholder="Search name, phone or room…" aria-label="Search tenants" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <FilterPills
+          label="Resident status"
+          options={[
+            { value: 'ACTIVE', label: 'Active' },
+            { value: 'NOTICE_PERIOD', label: 'On notice' },
+            { value: 'LEFT', label: 'Left' },
+            { value: 'ALL', label: 'All' },
+          ]}
+          value={status}
+          onChange={setStatus}
+        />
       </div>
       <TenantCards
         key={`${propertyId}-${status}`}

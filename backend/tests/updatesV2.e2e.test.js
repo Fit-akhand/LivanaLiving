@@ -424,7 +424,7 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     const path = `/payments/dues/${due._id}`
 
     assert.equal((await call('owner', 'POST', `${path}/adjust`, { kind: 'DISCOUNT', change: 500, note: '' })).status, 400)
-    assert.equal((await call('owner', 'POST', `${path}/adjust`, { kind: 'DISCOUNT', change: 9000, note: 'too much' })).status, 409)
+    { const r = await call('owner', 'POST', `${path}/adjust`, { kind: 'DISCOUNT', change: 9000, note: 'too much' }); assert.equal(r.status, 409, JSON.stringify(r)) }
     await ok('owner', 'POST', `${path}/adjust`, { kind: 'DISCOUNT', change: 500, note: 'Water problem' })
     assert.equal((await M.RentDue.findById(due._id)).amount, 9500)
 
@@ -465,14 +465,24 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     assert.ok((await send()).length > 0)
   })
 
-  it('writes a change log of resident changes that only the owner can read', async () => {
+  it('writes a change log of resident changes for the owner and managers, not residents', async () => {
     const before = await M.ChangeLog.countDocuments()
     const tenantId = String((await M.Tenant.findOne({ organization: ids.org }))._id)
     assert.equal((await call('manager', 'PUT', `/tenants/${tenantId}`, { name: 'Renamed Resident' })).status, 200)
     assert.equal(await M.ChangeLog.countDocuments(), before + 1)
-    const list = await ok('owner', 'GET', '/changes?area=RESIDENT')
+    const list = await ok('owner', 'GET', '/changes?area=TENANT')
     const row = (list.changes || list)[0]
     assert.equal(row.fields[0].field, 'name')
-    assert.equal((await call('manager', 'GET', '/changes')).status, 403)
+    assert.equal((await call('manager', 'GET', '/changes')).status, 200, 'a manager sees the log of their properties')
+    assert.equal((await call('resident1', 'GET', '/changes')).status, 403)
+  })
+
+  it('refuses a transaction number that another person already used, at booking and at move-in', async () => {
+    const body = (name, phone, bedId) => ({ propertyId: ids.property, name, phone, gender: 'MALE', bedId, expectedMoveInDate: ids.today, monthlyRent: 8000, depositAmount: 4000 })
+    const first = await ok('owner', 'POST', '/bookings', { ...body('Utr One', '9000000871', ids.beds[3]), receipt: { amount: 1000, method: 'UPI', reference: 'UTR-SHARED-1' } })
+    // Somebody else cannot use it for their token.
+    assert.equal((await call('owner', 'POST', '/bookings', { ...body('Utr Two', '9000000872', ids.beds[4]), receipt: { amount: 1000, method: 'UPI', reference: 'UTR-SHARED-1' } })).status, 409)
+    // The same booking may add to its own token with it.
+    assert.equal((await call('owner', 'POST', `/bookings/${first._id}/receipts`, { amount: 500, method: 'UPI', reference: 'UTR-SHARED-1' })).status, 201)
   })
 })

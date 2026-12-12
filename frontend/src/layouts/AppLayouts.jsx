@@ -92,8 +92,8 @@ function navClass(active) {
     'transition-all duration-150 ease-out active:scale-[0.98]',
     active
       ? [
-          // Soft royal-blue tint paired with a slim logo-gold bar on its left edge.
-          'bg-brand-soft text-brand',
+          // Soft royal-blue gradient tint paired with a slim logo-gold bar on its left edge.
+          'bg-gradient-to-r from-brand-soft via-brand-soft/75 to-transparent text-brand',
           'before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-gold',
         ].join(' ')
       : [
@@ -459,7 +459,7 @@ function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
             type="button"
             onClick={onQuick}
             aria-label="Quick actions"
-            className="-mt-5 grid h-13 w-13 place-items-center rounded-full border border-[#e5c976]/60 bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_8px_22px_rgba(58,98,216,.42)] ring-4 ring-[var(--color-paper)] transition duration-150 hover:brightness-105 active:scale-95"
+            className="-mt-5 grid h-13 w-13 place-items-center rounded-full border border-[#e5c976]/60 bg-brand-gradient text-white shadow-[0_8px_24px_rgba(58,98,216,.48)] ring-4 ring-[var(--color-paper)] transition duration-150 hover:brightness-110 active:scale-90"
           >
             <Plus size={25} strokeWidth={2.3} aria-hidden="true" />
           </button>
@@ -1210,7 +1210,7 @@ export function AuthLayout() {
       </header>
 
       {/* Sign-in & onboarding forms: tight, cohesive gap below mobile header; split pane on desktop */}
-      <section className="relative z-10 flex flex-col items-center px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8 lg:min-h-screen lg:justify-center lg:bg-paper lg:px-12 lg:py-12">
+      <main className="relative z-10 flex flex-col items-center px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8 lg:min-h-screen lg:justify-center lg:bg-paper lg:px-12 lg:py-12">
         <ThemeToggle className="absolute right-6 top-6 hidden lg:grid" />
         <div className="relative w-full max-w-[400px] lg:max-w-[440px]">
           <div className="settle settle-2">
@@ -1218,7 +1218,7 @@ export function AuthLayout() {
           </div>
           <InstallTip className="mt-3.5" />
         </div>
-      </section>
+      </main>
     </div>
   )
 }

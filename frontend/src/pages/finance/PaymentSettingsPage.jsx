@@ -179,7 +179,7 @@ export function PaymentSettingsPage() {
   return (
     <div className="max-w-2xl">
       <PageHeader title="Payment settings" description="Money goes straight to your own account. There is no payment gateway and no commission." />
-      {properties.data && !list.length ? <EmptyState title="Add a property first" /> : null}
+      {properties.data && !list.length ? <EmptyState title="Add a property first" description="Go to Properties and add one, then add where money is paid." /> : null}
       {list.length ? (
         <div className="grid gap-4">
           <Field label="Property" htmlFor="pay-property">

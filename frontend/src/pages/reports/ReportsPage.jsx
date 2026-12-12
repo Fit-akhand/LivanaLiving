@@ -298,7 +298,7 @@ export function ReportsPage() {
       </div>
       {query.isLoading ? <TableSkeleton rows={6} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
-      {data && !tabs.length ? <EmptyState title="No reports for your access" /> : null}
+      {data && !tabs.length ? <EmptyState title="No reports for your access" description="Ask the owner to give you access to a property." /> : null}
       {tabs.length ? (
         <>
           <div className="mb-4 overflow-x-auto"><Tabs value={tab} onChange={(next) => setParams({ tab: next }, { replace: true })} tabs={tabs} /></div>

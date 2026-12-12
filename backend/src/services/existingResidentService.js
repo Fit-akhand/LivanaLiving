@@ -1,3 +1,4 @@
+import { recordChange } from './changeLogService.js'
 import Allocation from '../models/Allocation.js'
 import Bed from '../models/Bed.js'
 import Deposit from '../models/Deposit.js'
@@ -12,7 +13,7 @@ import { paymentMethodFor } from '../utils/bookingRules.js'
 import { missingPersonDetails } from '../utils/licenceRules.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { isPhoto } from '../utils/photoCheck.js'
-import { referenceUsedByOther } from '../utils/transactionReferences.js'
+import { referenceUsedElsewhere } from './transactionReferences.js'
 import { checkPropertyAccess, createError } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, localPhone } from './bookingService.js'
@@ -172,7 +173,7 @@ export const addExistingResident = async ({ user, data }) => {
 
   // Check UTR collision against OTHER residents only (same resident may share one UTR across security & rent).
   const checkRefAgainstOthers = async (ref) => {
-    if (await referenceUsedByOther({ organization: user.organization, reference: ref })) {
+    if (await referenceUsedElsewhere({ organization: user.organization, reference: ref })) {
       throw createError('This transaction reference (UTR) is already recorded for another resident.', 409)
     }
   }
@@ -315,6 +316,8 @@ export const addExistingResident = async ({ user, data }) => {
       if (ok) verifiedCount += 1
     }
   }
+
+  await recordChange({ user, area: 'TENANT', property: bed.property, action: `${name} added as an existing resident (room ${room.roomNumber}, bed ${bed.bedNumber}), rent ₹${data.monthlyRent} a month` })
 
   let advanceSaved = 0
   let advanceNote = null

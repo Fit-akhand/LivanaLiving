@@ -29,7 +29,7 @@ export function AdvancePage() {
       {query.data ? (
         <div className="grid max-w-3xl gap-4">
           <StatCard label="Held now" value={formatINR(query.data.balance)} hint="Received and not yet used or returned" />
-          {advances.length ? <AdvanceList advances={advances} showResident /> : <EmptyState title="No advance taken yet" />}
+          {advances.length ? <AdvanceList advances={advances} showResident /> : <EmptyState title="No advance taken yet" description="Rent that residents pay early will be listed here." />}
         </div>
       ) : null}
       <AdvanceForm open={open} onClose={() => setOpen(false)} propertyId={propertyId} />

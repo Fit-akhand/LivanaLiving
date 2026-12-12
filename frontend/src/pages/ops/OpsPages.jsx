@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { announcementApi, complaintApi, notificationApi, propertyApi, tenantApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { Button, Card, Field, FilterPills, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
@@ -31,10 +31,13 @@ export function ComplaintListPage() {
         title="Complaints"
         actions={<Link to="/complaints/new"><Button>New complaint</Button></Link>}
       />
-      <Select className="mb-4 max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="">All statuses</option>
-        {CSTATUSES.map((s) => <option key={s}>{s}</option>)}
-      </Select>
+      <FilterPills
+        className="mb-4"
+        label="Complaint status"
+        options={[{ value: '', label: 'All' }, ...CSTATUSES.map((s) => ({ value: s, label: s.replaceAll('_', ' ') }))]}
+        value={status}
+        onChange={setStatus}
+      />
       <DataTable
         loading={query.isLoading}
         error={query.error}
@@ -56,50 +59,49 @@ export function ComplaintListPage() {
 
 export function ComplaintFormPage() {
   const navigate = useNavigate()
+  const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
+  const propertyList = asArray(properties.data)
   const [form, setForm] = useState({ propertyId: '', tenantId: '', title: '', description: '', category: 'MAINTENANCE', priority: 'MEDIUM' })
+  const effectivePropertyId = form.propertyId || currentPropertyId || (propertyList.length === 1 ? propertyList[0]._id : '')
   const tenants = useQuery({
-    queryKey: ['tenants', { propertyId: form.propertyId }],
-    queryFn: () => tenantApi.list({ propertyId: form.propertyId, status: 'ALL' }),
-    enabled: Boolean(form.propertyId),
+    queryKey: ['tenants', { propertyId: effectivePropertyId }],
+    queryFn: () => tenantApi.list({ propertyId: effectivePropertyId, status: 'ALL' }),
+    enabled: Boolean(effectivePropertyId),
   })
   const [error, setError] = useState('')
   const mutation = useMutation({
-    mutationFn: () => complaintApi.create({ ...form, tenantId: form.tenantId || undefined, propertyId: form.propertyId || undefined }),
+    mutationFn: () => complaintApi.create({ ...form, tenantId: form.tenantId || undefined, propertyId: effectivePropertyId || undefined }),
     onSuccess: (c) => { toast.success('Complaint created successfully.'); navigate(`/complaints/${c._id}`) },
     onError: (e) => setError(e.message),
   })
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title="Create complaint" />
-      <Card className="p-6">
+      <PageHeader title="Create complaint" description="Log an issue for a room or resident." />
+      <Card className="p-5 sm:p-6">
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); mutation.mutate() }}>
           <Field label="Property">
-            <Select value={form.propertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
-              <option value="">Select</option>
-              {asArray(properties.data).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+            <Select value={effectivePropertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, tenantId: '' })}>
+              <option value="">Select property…</option>
+              {propertyList.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
             </Select>
           </Field>
-          <Field label="Tenant">
+          <Field label="Resident (optional)">
             <Select value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value })}>
-              <option value="">Select</option>
+              <option value="">General / not specific</option>
               {asArray(tenants.data).map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
             </Select>
           </Field>
-          <Field label="Title" required><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-          <Field label="Description" required><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+          <Field label="Title" required><Input placeholder="e.g. Fan not working in Room 204" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></Field>
+          <Field label="Description" required><Textarea placeholder="What needs to be fixed?" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required /></Field>
           <Field label="Category">
-            <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-              {COMPLAINT_CATS.map((c) => <option key={c}>{c}</option>)}
-            </Select>
+            <FilterPills label="Complaint category" options={COMPLAINT_CATS.map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() }))} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
           </Field>
           <Field label="Priority">
-            <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-              {PRIORITIES.map((c) => <option key={c}>{c}</option>)}
-            </Select>
+            <FilterPills label="Priority" options={PRIORITIES.map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() }))} value={form.priority} onChange={(v) => setForm({ ...form, priority: v })} />
           </Field>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" loading={mutation.isPending}>Create</Button>
+          {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+          <Button type="submit" size="lg" loading={mutation.isPending}>Create complaint</Button>
         </form>
       </Card>
     </div>

@@ -8,6 +8,7 @@ import {
 import { dashboardApi } from '../../services/apis'
 import { Card, ErrorState, Select, Skeleton } from '../../components/ui'
 import { Delta, Empty, Greeting, IconCircle, Line, Panel, QuickActions, Stat } from '../../components/dashboard/parts'
+import { EndlessRow } from '../../components/dashboard/EndlessRow'
 import { CollectRent } from '../../components/money/CollectRent'
 import { MoneyCompare } from '../../components/dashboard/chartSummary'
 
@@ -144,10 +145,11 @@ export function DashboardPage() {
         ) : <span className="text-sm text-ink-600">{formatDate(data.today)}</span>}
       </Greeting>
 
-      {/* A phone's own look: the same figures as one dark card. */}
+      {/* A phone's own look: the same figures as one dynamic gradient card. */}
       {collection || dues || beds ? (
-        <section aria-label="Summary" className="relative overflow-hidden rounded-3xl border border-[#d9bc6a]/25 bg-gradient-to-br from-[#22346f] via-navy-900 to-navy-950 p-5 text-white shadow-[0_16px_40px_rgba(10,18,48,.38)] sm:hidden">
-          <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[#6088ff]/20 blur-2xl" aria-hidden="true" />
+        <section aria-label="Summary" className="hero-gradient relative overflow-hidden rounded-3xl border border-[#d9bc6a]/30 p-5 text-white shadow-[0_18px_42px_-8px_rgba(16,27,69,.46)] sm:hidden">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[#7aa0ff]/25 blur-2xl" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-[#e5c976]/15 blur-2xl" aria-hidden="true" />
           <div className="relative flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#d7defa]/80">{collection ? `Collection · ${monthLabel(period.month)}` : `${name} at a glance`}</p>
@@ -169,19 +171,22 @@ export function DashboardPage() {
 
       {daily.length ? (
         <Panel title="Daily accounts">
-          {/* One row that slides sideways; on a phone each one is an app-style icon. */}
-          <ul className="-mx-1 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {daily.map(({ label, icon, tone, to, onClick, hint }) => {
-              const body = (
-                <>
-                  <IconCircle icon={icon} tone={tone} className="!h-12 !w-12 sm:!h-10 sm:!w-10" />
-                  <span className="min-w-0 text-center sm:text-left"><span className="block text-xs font-bold leading-tight text-ink-950 sm:text-sm">{label}</span><span className="hidden text-xs leading-snug text-ink-600 sm:block">{hint}</span></span>
-                </>
-              )
-              const shape = 'pressable flex h-full w-full flex-col items-center gap-2 rounded-2xl p-1.5 text-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 sm:flex-row sm:gap-2.5 sm:rounded-xl sm:border sm:border-line sm:p-3 sm:text-left sm:hover:border-brand sm:hover:shadow-md'
-              return <li key={label} className="w-[84px] shrink-0 snap-start sm:w-[208px]">{to ? <Link to={to} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
-            })}
-          </ul>
+          {/* One sideways row that never ends: each action is a tile about 148 px wide. */}
+          <EndlessRow
+            items={daily.map(({ label, icon, tone, to, onClick, hint }) => ({
+              key: label,
+              render: (extra) => {
+                const body = (
+                  <>
+                    <IconCircle icon={icon} tone={tone} className="!h-12 !w-12" />
+                    <span className="min-w-0 text-center"><span className="block text-xs font-bold leading-tight text-ink-950">{label}</span></span>
+                  </>
+                )
+                const shape = 'pressable flex h-full w-full flex-col items-center gap-2 rounded-2xl border border-line p-3 text-center hover:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30'
+                return to ? <Link to={to} className={shape} {...extra}>{body}</Link> : <button type="button" onClick={onClick} className={shape} {...extra}>{body}</button>
+              },
+            }))}
+          />
         </Panel>
       ) : null}
 

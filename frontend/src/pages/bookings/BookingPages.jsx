@@ -231,7 +231,7 @@ function BookingForm({ lead, properties, access, defaultProperty, preset = {} })
   const summary = [
     ['Name', form.name], ['Mobile', form.phone],
     ['Property', properties.find((p) => p._id === propertyId)?.name],
-    ['Move-in date', form.expectedMoveInDate], ['Monthly rent', formatINR(Number(form.monthlyRent || 0))],
+    ['Move-in date', formatDate(form.expectedMoveInDate)], ['Monthly rent', formatINR(Number(form.monthlyRent || 0))],
     ['Security deposit', formatINR(Number(form.depositAmount || 0))],
     ...(Number(token.amount || 0) > 0 ? [['Token', formatINR(Number(token.amount))]] : []),
   ]

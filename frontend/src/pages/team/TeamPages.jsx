@@ -126,7 +126,7 @@ export function ManagerListPage() {
       <div className="mb-4 max-w-sm"><Input type="search" placeholder="Search name, phone or property…" aria-label="Search managers" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       {query.isLoading ? <TableSkeleton rows={4} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
-      {query.data && !shown.length ? <EmptyState title="No managers found" description="Add a manager to give someone access to one of your properties." /> : null}
+      {query.data && !shown.length ? <EmptyState title="No managers found" description="Add a manager to give someone access to one of your properties." action={<Link to="/managers/new"><Button>Add manager</Button></Link>} /> : null}
       <CardGrid>
         {shown.map((m) => (
           <li key={m._id}>

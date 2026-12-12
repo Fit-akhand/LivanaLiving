@@ -50,7 +50,7 @@ export const saveTenantRentPlan = async ({ user, tenantId, monthlyRent, dueDay }
     organization: user.organization, property: tenant.property, kind: 'RESIDENT_RENT', tenant: tenant._id, tenantName: tenant.name,
     before, after: { monthlyRent: rent, dueDay: day }, changedBy: user._id, changedByName: user.name,
   })
-  await recordChange({ user, area: 'RENT', action: 'Resident rent changed', subject: tenant.name, property: tenant.property, fields: diffFields(before, { monthlyRent: rent, dueDay: day }, ['monthlyRent', 'dueDay']) })
+  await recordChange({ user, area: 'RENT', action: `${tenant.name}'s rent plan changed: rent ₹${before.monthlyRent} to ₹${rent}, due day ${before.dueDay} to ${day}`, subject: tenant.name, property: tenant.property, fields: diffFields(before, { monthlyRent: rent, dueDay: day }, ['monthlyRent', 'dueDay']) })
   await useAdvances(user.organization, [tenant._id])
   return { plan, updated, kept: open.length - updated }
 }

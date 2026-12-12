@@ -18,6 +18,7 @@ import { checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { openBookingForBed } from './bookingHolds.js'
 import { dayOf, listedFor, loadBooking, localPhone } from './bookingService.js'
 import { verifyPayment } from './paymentService.js'
+import { referenceUsedElsewhere } from './transactionReferences.js'
 import { mayHandle, monthAfter, recordAdvance, useAdvances } from './advanceService.js'
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
@@ -52,6 +53,11 @@ export const moveIn = async ({ user, bookingId, data }) => {
   if (moveInDay > today) throw createError('Move-in is recorded on the day the person arrives. Choose today or an earlier date.', 400)
   if (moveInDay < addDays(today, -365)) throw createError('The move-in date is more than a year old.', 400)
 
+  for (const received of [data.depositNow, data.rentNow]) {
+    if (received?.reference && (await referenceUsedElsewhere({ organization: user.organization, reference: received.reference, tenantId: booking.tenant, bookingId: booking._id }))) {
+      throw createError('This transaction number has already been recorded.', 409)
+    }
+  }
   const money = splitMoveInMoney({
     token,
     tokenAppliesTo: data.tokenAppliesTo,
