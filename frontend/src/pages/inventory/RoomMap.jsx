@@ -138,7 +138,7 @@ function RoomTile({ room, onOpen, onTip }) {
       onBlur={hide}
       aria-label={`Room ${room.roomNumber}, ${plural(room.beds.length, 'bed')}: ${summary || 'none'}`}
       className={cx(
-        'group flex aspect-square min-w-0 flex-col justify-between rounded-2xl border p-2.5 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30',
+        'pressable group flex aspect-square min-w-0 flex-col justify-between rounded-2xl border p-2.5 text-left hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30',
         TILE[status.tone]
       )}
     >

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { bookingApi } from '../../services/apis'
 import { Button, Card, ErrorState, Field, Input, PageHeader, Select, Skeleton } from '../../components/ui'
+import { StepBar } from '../../components/ui/StepBar'
 import { papersBody, PapersFields, papersForm } from '../../components/booking/BookingPapers'
 import { missingPersonDetails } from '../../utils/licence'
 import { IdCheck } from '../../components/booking/IdCheck'
@@ -57,8 +58,36 @@ function MoveInForm({ booking }) {
   const [later, setLater] = useState(false)
   const mayVerify = booking.can.verify
   const [markVerified, setMarkVerified] = useState(mayVerify)
+  const [step, setStep] = useState(1)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const collects = booking.can.collect
+  const steps = booking.tenant
+    ? ['Bed & date', 'Resident', 'Rent & money']
+    : ['Bed & date', 'Resident', 'Licence & ID', 'Rent & money']
+  const totalSteps = steps.length
+  const stepName = steps[step - 1]
+  const goNext = () => {
+    if (stepName === 'Bed & date' && (!form.bedId || !form.moveInDate)) {
+      toast.error('Pick a free bed and move-in date first.')
+      return
+    }
+    if (stepName === 'Resident') {
+      if (form.name.trim().length < 2 || form.phone.replace(/\D/g, '').length < 10) {
+        toast.error('Enter the resident’s full name and 10-digit mobile number.')
+        return
+      }
+      if (!later && !form.gender) {
+        toast.error('Choose the resident’s gender.')
+        return
+      }
+    }
+    if (stepName === 'Licence & ID' && missing.length > 0) {
+      toast.error(`Still needed: ${missing.join(', ')} (or choose Quick move-in).`)
+      return
+    }
+    setStep((s) => Math.min(totalSteps, s + 1))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   const rent = Number(form.monthlyRent || 0)
   const firstRent = form.firstMonthRent === '' ? rent : Number(form.firstMonthRent)
@@ -117,36 +146,44 @@ function MoveInForm({ booking }) {
   })
 
   return (
-    <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">1. Bed</h2>
-        <BedPicker propertyId={booking.property?._id} moveInDate={form.moveInDate} bookingId={booking._id} roomId={form.roomId} bedId={form.bedId} show={['FREE', 'FREES_ON', 'MAINTENANCE']} allow={['FREE']} bedRequired onChange={(v) => setForm({ ...form, ...v })} onListed={onListed} />
-        <p className="text-xs text-ink-500">A bed marked “vacant from” opens here once the leaving resident has been moved out.</p>
-        <Field label="Moved in on" required><DateInput max={today} value={form.moveInDate} onChange={set('moveInDate')} required /></Field>
+    <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); if (step < totalSteps) goNext(); else save.mutate() }}>
+      <Card className="p-4 sm:p-5">
+        <StepBar steps={steps} current={step} onStep={(n) => setStep(n)} hint={nameOf(booking.property)} />
       </Card>
 
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">2. Resident</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
-          <Field label="Mobile number" required><Input type="tel" value={form.phone} onChange={set('phone')} required maxLength={16} /></Field>
-          <Field label="Gender" required={!later}><Select value={form.gender} onChange={set('gender')} required={!later}><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field>
-          <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Emergency contact"><Input value={form.emergencyName} onChange={set('emergencyName')} maxLength={100} /></Field>
-          <Field label="Their number"><Input type="tel" value={form.emergencyPhone} onChange={set('emergencyPhone')} maxLength={16} /></Field>
-          <Field label="Relation"><Input value={form.emergencyRelation} onChange={set('emergencyRelation')} maxLength={50} /></Field>
-        </div>
-      </Card>
+      {stepName === 'Bed & date' ? (
+        <Card key="step-bed" className="step-enter grid gap-4 p-5">
+          <h2 className="font-display text-xl text-ink-950">1. Choose bed &amp; move-in date</h2>
+          <BedPicker propertyId={booking.property?._id} moveInDate={form.moveInDate} bookingId={booking._id} roomId={form.roomId} bedId={form.bedId} show={['FREE', 'FREES_ON', 'MAINTENANCE']} allow={['FREE']} bedRequired onChange={(v) => setForm({ ...form, ...v })} onListed={onListed} />
+          <p className="text-xs text-ink-500">A bed marked “vacant from” opens here once the leaving resident has been moved out.</p>
+          <Field label="Moved in on" required><DateInput max={today} value={form.moveInDate} onChange={set('moveInDate')} required /></Field>
+        </Card>
+      ) : null}
 
-      {!booking.tenant ? (
-        <Card className="grid gap-4 p-5">
+      {stepName === 'Resident' ? (
+        <Card key="step-resident" className="step-enter grid gap-4 p-5">
+          <h2 className="font-display text-xl text-ink-950">2. Resident details</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Full name" required hint="First and last name, as on the ID"><Input value={form.name} onChange={set('name')} required minLength={2} maxLength={100} /></Field>
+            <Field label="Mobile number" required><Input type="tel" value={form.phone} onChange={set('phone')} required maxLength={16} /></Field>
+            <Field label="Gender" required={!later}><Select value={form.gender} onChange={set('gender')} required={!later}><option value="">Choose</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field>
+            <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} maxLength={120} /></Field>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Emergency contact"><Input value={form.emergencyName} onChange={set('emergencyName')} maxLength={100} /></Field>
+            <Field label="Their number"><Input type="tel" value={form.emergencyPhone} onChange={set('emergencyPhone')} maxLength={16} /></Field>
+            <Field label="Relation"><Input value={form.emergencyRelation} onChange={set('emergencyRelation')} maxLength={50} /></Field>
+          </div>
+        </Card>
+      ) : null}
+
+      {stepName === 'Licence & ID' && !booking.tenant ? (
+        <Card key="step-licence" className="step-enter grid gap-4 p-5">
           <div>
-            <h2 className="font-display text-xl text-ink-950">3. Licence details</h2>
+            <h2 className="font-display text-xl text-ink-950">3. Licence &amp; ID details</h2>
             <p className="text-sm text-ink-600">Everything marked * goes into the agreement.</p>
           </div>
-          <label className="flex items-start gap-2 rounded-xl border border-line p-3 text-sm text-ink-800">
+          <label className="pressable flex items-start gap-2 rounded-xl border border-line p-3 text-sm text-ink-800">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--color-brand)]" checked={later} onChange={(e) => setLater(e.target.checked)} />
             <span>Quick move-in: add the ID and licence details later<span className="block text-xs text-ink-600">The resident moves in now. The move-in checklist shows what is still missing, and the agreement cannot be made until it is added.</span></span>
           </label>
@@ -161,51 +198,70 @@ function MoveInForm({ booking }) {
         </Card>
       ) : null}
 
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">{booking.tenant ? '3' : '4'}. Rent and deposit</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Field label="Monthly rent (₹)" required><Input type="number" min="1" value={form.monthlyRent} onChange={set('monthlyRent')} required /></Field>
-            <ListedPrice listed={listed ? listed.monthlyPrice : undefined} value={form.monthlyRent} onUse={(amount) => setForm({ ...form, monthlyRent: amount })} />
-          </div>
-          <Field label="Rent for this first month (₹)"><Input type="number" min="0" value={form.firstMonthRent} placeholder={String(rent || '')} onChange={set('firstMonthRent')} /></Field>
-          <Field label="Rent cycle" hint="Follows the move-in date"><Input value={rentCycleFor(form.moveInDate).label} readOnly disabled /></Field>
-          <div>
-            <Field label="Security deposit agreed (₹)"><Input type="number" min="0" value={form.depositAmount} onChange={set('depositAmount')} /></Field>
-            <ListedPrice kind="deposit" listed={listed ? listed.deposit : undefined} value={form.depositAmount} onUse={(amount) => setForm({ ...form, depositAmount: amount })} />
-          </div>
+      {stepName === 'Rent & money' ? (
+        <div key="step-money" className="step-enter grid gap-5">
+          <Card className="grid gap-4 p-5">
+            <h2 className="font-display text-xl text-ink-950">{booking.tenant ? '3' : '4'}. Rent and deposit</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Field label="Monthly rent (₹)" required><Input type="number" min="1" value={form.monthlyRent} onChange={set('monthlyRent')} required /></Field>
+                <ListedPrice listed={listed ? listed.monthlyPrice : undefined} value={form.monthlyRent} onUse={(amount) => setForm({ ...form, monthlyRent: amount })} />
+              </div>
+              <Field label="Rent for this first month (₹)"><Input type="number" min="0" value={form.firstMonthRent} placeholder={String(rent || '')} onChange={set('firstMonthRent')} /></Field>
+              <Field label="Rent cycle" hint="Follows the move-in date"><Input value={rentCycleFor(form.moveInDate).label} readOnly disabled /></Field>
+              <div>
+                <Field label="Security deposit agreed (₹)"><Input type="number" min="0" value={form.depositAmount} onChange={set('depositAmount')} /></Field>
+                <ListedPrice kind="deposit" listed={listed ? listed.deposit : undefined} value={form.depositAmount} onUse={(amount) => setForm({ ...form, depositAmount: amount })} />
+              </div>
+            </div>
+            <p className="text-xs text-ink-500">Change the first month’s rent if the person joins in the middle of a month.</p>
+            <AgreementTerms moveInDate={form.moveInDate} value={terms} onChange={setTerms} />
+          </Card>
+
+          <Card className="grid gap-4 p-5">
+            <h2 className="font-display text-xl text-ink-950">Money received now</h2>
+            {token > 0 ? (
+              <p className="rounded-xl border border-line p-3 text-sm text-ink-700">Token amount <strong>{formatINR(token)}</strong> is taken off the first month’s rent{token > tokenToRent ? `; the extra ${formatINR(token - tokenToRent)} goes to the deposit` : ''}. Rent left to pay: <strong>{formatINR(Math.max(0, firstRent - tokenToRent))}</strong>.</p>
+            ) : null}
+            {collects ? (
+              <>
+                <MoneyFields label="Deposit received now (₹)" value={depositNow} onChange={setDepositNow} />
+                <MoneyFields label="Rent received now (₹)" value={rentNow} onChange={setRentNow} />
+              </>
+            ) : <p className="text-sm text-ink-600">You are not allowed to record money. A manager can add it afterwards.</p>}
+            <div className="rounded-xl border border-line p-4 text-sm">
+              <Line label="Deposit received" value={formatINR(depositGot)} />
+              <Line label="Deposit still pending" value={formatINR(Math.max(0, deposit - depositGot))} strong />
+              <Line label="First rent received" value={formatINR(firstRentGot)} />
+              <Line label="First rent still pending" value={formatINR(Math.max(0, firstRent - rentGot))} strong />
+              {advanceGot > 0 ? <Line label={`Advance rent for the next months (${rent > 0 ? (advanceGot / rent).toFixed(1).replace(/\.0$/, '') : 0} months)`} value={formatINR(advanceGot)} /> : null}
+            </div>
+            {mayVerify ? (
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={markVerified} onChange={(e) => setMarkVerified(e.target.checked)} /> I have received the rent money; mark it verified and issue the receipt</label>
+            ) : <p className="text-xs text-ink-500">Rent you collect stays “pending” until a manager or the owner verifies it.</p>}
+            {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
+          </Card>
+
+          {collects ? <UpiQr propertyId={booking.property?._id} note={`Move-in ${form.name}`.trim()} options={[{ label: 'Everything pending', amount: Math.max(0, deposit - depositGot) + Math.max(0, firstRent - rentGot) }, { label: 'Rent pending', amount: Math.max(0, firstRent - rentGot) }, { label: 'Deposit pending', amount: Math.max(0, deposit - depositGot) }]} /> : null}
         </div>
-        <p className="text-xs text-ink-500">Change the first month’s rent if the person joins in the middle of a month.</p>
-        <AgreementTerms moveInDate={form.moveInDate} value={terms} onChange={setTerms} />
-      </Card>
+      ) : null}
 
-      <Card className="grid gap-4 p-5">
-        <h2 className="font-display text-xl text-ink-950">{booking.tenant ? '4' : '5'}. Money</h2>
-        {token > 0 ? (
-          <p className="rounded-xl border border-line p-3 text-sm text-ink-700">Token amount <strong>{formatINR(token)}</strong> is taken off the first month’s rent{token > tokenToRent ? `; the extra ${formatINR(token - tokenToRent)} goes to the deposit` : ''}. Rent left to pay: <strong>{formatINR(Math.max(0, firstRent - tokenToRent))}</strong>.</p>
-        ) : null}
-        {collects ? (
-          <>
-            <MoneyFields label="Deposit received now (₹)" value={depositNow} onChange={setDepositNow} />
-            <MoneyFields label="Rent received now (₹)" value={rentNow} onChange={setRentNow} />
-          </>
-        ) : <p className="text-sm text-ink-600">You are not allowed to record money. A manager can add it afterwards.</p>}
-        <div className="rounded-xl border border-line p-4 text-sm">
-          <Line label="Deposit received" value={formatINR(depositGot)} />
-          <Line label="Deposit still pending" value={formatINR(Math.max(0, deposit - depositGot))} strong />
-          <Line label="First rent received" value={formatINR(firstRentGot)} />
-          <Line label="First rent still pending" value={formatINR(Math.max(0, firstRent - rentGot))} strong />
-          {advanceGot > 0 ? <Line label={`Advance rent for the next months (${rent > 0 ? (advanceGot / rent).toFixed(1).replace(/\.0$/, '') : 0} months)`} value={formatINR(advanceGot)} /> : null}
-        </div>
-        {mayVerify ? (
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--color-brand)]" checked={markVerified} onChange={(e) => setMarkVerified(e.target.checked)} /> I have received the rent money; mark it verified and issue the receipt</label>
-        ) : <p className="text-xs text-ink-500">Rent you collect stays “pending” until a manager or the owner verifies it.</p>}
-        {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-      </Card>
-
-      {collects ? <UpiQr propertyId={booking.property?._id} note={`Move-in ${form.name}`.trim()} options={[{ label: 'Everything pending', amount: Math.max(0, deposit - depositGot) + Math.max(0, firstRent - rentGot) }, { label: 'Rent pending', amount: Math.max(0, firstRent - rentGot) }, { label: 'Deposit pending', amount: Math.max(0, deposit - depositGot) }]} /> : null}
-
-      <Button type="submit" size="lg" loading={save.isPending} disabled={Boolean(problem) || !form.bedId || missing.length > 0}>Allocate bed &amp; move in</Button>
+      <div className="flex items-center justify-between gap-3">
+        {step > 1 ? (
+          <Button variant="secondary" size="lg" onClick={() => { setStep((s) => s - 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+            <ArrowLeft size={16} /> Back
+          </Button>
+        ) : <span />}
+        {step < totalSteps ? (
+          <Button type="button" size="lg" onClick={goNext}>
+            Next: {steps[step]} <ArrowRight size={16} />
+          </Button>
+        ) : (
+          <Button type="submit" size="lg" loading={save.isPending} disabled={Boolean(problem) || !form.bedId || missing.length > 0}>
+            Allocate bed &amp; move in
+          </Button>
+        )}
+      </div>
     </form>
   )
 }

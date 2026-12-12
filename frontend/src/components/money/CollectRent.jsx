@@ -12,6 +12,7 @@ import { asArray } from '../../utils/collections'
 import { DueActions } from './DueActions'
 import { PayPanel } from './PayPanel'
 import { UtrCheck } from './UtrCheck'
+import { StepBar } from '../ui/StepBar'
 
 // Take rent at the desk in three taps: who, how much, save.
 export function CollectRent({ open, onClose }) {
@@ -54,21 +55,29 @@ export function CollectRent({ open, onClose }) {
   return (
     <Modal open title="Collect rent" onClose={close}>
       {action ? (
-        <DueActions mode={action.mode} due={action.due} onBack={() => setAction(null)} onDone={() => done(true)} />
+        <div key="collect-action" className="step-enter grid gap-4">
+          <DueActions mode={action.mode} due={action.due} onBack={() => setAction(null)} onDone={() => done(true)} />
+        </div>
       ) : due && advance ? (
-        <AdvanceQuick tenantId={due.tenantId} name={due.name} onBack={() => setAdvance(false)} onDone={() => done()} />
+        <div key="collect-advance" className="step-enter grid gap-4">
+          <AdvanceQuick tenantId={due.tenantId} name={due.name} onBack={() => setAdvance(false)} onDone={() => done()} />
+        </div>
       ) : due ? (
-        <PayPanel
-          key={due.rentDueId}
-          due={due}
-          bills={asArray(query.data?.dues).filter((d) => d.tenantId === due.tenantId)}
-          onBack={() => setDue(null)}
-          onDone={done}
-          onAdvance={() => setAdvance(true)}
-          onAction={(mode, d) => setAction({ mode, due: d })}
-        />
+        <div key="collect-pay" className="step-enter grid gap-4">
+          <StepBar steps={['Choose resident', 'Enter payment']} current={2} onStep={() => setDue(null)} />
+          <PayPanel
+            key={due.rentDueId}
+            due={due}
+            bills={asArray(query.data?.dues).filter((d) => d.tenantId === due.tenantId)}
+            onBack={() => setDue(null)}
+            onDone={done}
+            onAdvance={() => setAdvance(true)}
+            onAction={(mode, d) => setAction({ mode, due: d })}
+          />
+        </div>
       ) : (
-        <div className="grid gap-3">
+        <div key="collect-pick" className="step-enter grid gap-3">
+          <StepBar steps={['Choose resident', 'Enter payment']} current={1} />
           <Input
             type="search"
             autoFocus
@@ -84,10 +93,10 @@ export function CollectRent({ open, onClose }) {
             </p>
           ) : null}
           {query.data && !rows.length ? <Empty>{q ? 'Nobody with pending rent matches.' : 'No rent is pending.'}</Empty> : null}
-          <ul className="max-h-[50vh] overflow-auto">
+          <ul className="max-h-[45vh] overflow-auto overscroll-contain">
             {rows.slice(0, 40).map((d) => (
               <li key={d.rentDueId} className="list-none">
-                <button type="button" onClick={() => setDue(d)} className="block w-full text-left">
+                <button type="button" onClick={() => setDue(d)} className="pressable block w-full rounded-xl text-left hover:bg-ink-50/70">
                   <ul>
                     <Line
                       avatar={d.name}

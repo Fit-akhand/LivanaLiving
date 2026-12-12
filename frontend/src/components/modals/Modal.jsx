@@ -41,7 +41,7 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
     >
       <button
         type="button"
-        className="absolute inset-0 touch-none bg-navy-950/50 backdrop-blur-[2px] transition-opacity"
+        className="backdrop-in absolute inset-0 touch-none bg-navy-950/50 backdrop-blur-[2px] transition-opacity"
         aria-label="Close dialog"
         onClick={onClose}
       />
@@ -69,7 +69,7 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
 
           <button
             type="button"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-ink-50 text-lg leading-none text-ink-400 transition-all hover:border-ink-200 hover:bg-card hover:text-ink-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/10"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-ink-50 text-lg leading-none text-ink-400 transition-all hover:border-ink-200 hover:bg-card hover:text-ink-950 active:scale-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/10"
             onClick={onClose}
             aria-label="Close"
           >

@@ -59,7 +59,7 @@ export function Delta({ now, before, label, upIsGood = true, money }) {
 
 export function Stat({ icon, tone = 'brand', label, value, hint, to, colorValue = false, footer }) {
   const body = (
-    <Card className={cx('group flex h-full flex-col gap-2.5 p-3.5 sm:gap-3 sm:p-4', to && 'transition duration-200 hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-lg')}>
+    <Card className={cx('group flex h-full flex-col gap-2.5 p-3.5 sm:gap-3 sm:p-4', to && 'pressable hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-lg')}>
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3.5">
         <IconCircle icon={icon} tone={tone} className="!h-9 !w-9 !rounded-xl transition-transform duration-200 group-hover:scale-105 sm:!h-11 sm:!w-11" />
         <div className="min-w-0">
@@ -107,7 +107,7 @@ export function Line({ to, avatar, icon, tone = 'brand', title, sub, value, valu
     </>
   )
   const shape = 'flex items-center gap-3 border-b border-line py-2.5 last:border-0'
-  return <li>{to ? <Link to={to} className={cx(shape, '-mx-2 rounded-xl px-2 transition hover:bg-ink-50')}>{body}</Link> : <div className={shape}>{body}</div>}</li>
+  return <li>{to ? <Link to={to} className={cx(shape, 'pressable -mx-2 rounded-xl px-2 hover:bg-ink-50')}>{body}</Link> : <div className={shape}>{body}</div>}</li>
 }
 
 // Big buttons for the things done every day. `items`: { label, icon, tone, to | href | onClick }.
@@ -123,7 +123,7 @@ export function QuickActions({ items, className }) {
               <span className="text-xs font-semibold leading-tight text-ink-950">{label}</span>
             </>
           )
-          const shape = 'flex h-full min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border border-line bg-paper/50 p-2 text-center transition duration-200 hover:-translate-y-0.5 hover:border-brand/45 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30'
+          const shape = 'pressable flex h-full min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border border-line bg-paper/50 p-2 text-center hover:-translate-y-0.5 hover:border-brand/45 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30'
           return <li key={label}>{onClick ? <button type="button" onClick={onClick} className={`${shape} w-full`}>{body}</button> : href ? <a href={href} className={shape}>{body}</a> : <Link to={to} className={shape}>{body}</Link>}</li>
         })}
       </ul>

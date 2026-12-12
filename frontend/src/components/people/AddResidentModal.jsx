@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileCheck2, ShieldCheck, Upload, X } from 'lucide-react'
 import { allocationApi, bookingApi, depositApi } from '../../services/apis'
 import { Modal } from '../modals/Modal'
 import { Button, Field, Input, Select } from '../ui'
 import { DateInput } from '../ui/DateInput'
+import { StepBar } from '../ui/StepBar'
 import { PapersFields, papersForm } from '../booking/BookingPapers'
 import { AgreementTerms, termsBody, termsFrom } from '../booking/AgreementTerms'
 import { METHODS } from '../money/MoneyFields'
@@ -14,11 +15,12 @@ import { PhotoButton } from '../camera/PhotoButton'
 import { rentCycleFor } from '../../utils/agreement'
 import { missingPersonDetails } from '../../utils/licence'
 import { compressImage } from '../../utils/imageCompress'
-import { formatINR } from '../../utils/format'
+import { formatDate, formatINR } from '../../utils/format'
 import { todayIndia } from '../../utils/dates'
 import { toast } from '../../store/toastStore'
 
 const pad = (n) => String(n).padStart(2, '0')
+const STEPS = ['Person & stay', 'Agreement', 'Security', 'Rent & save']
 
 function monthsBetween(fromMonth, toMonth) {
   if (!fromMonth || !toMonth || !/^\d{4}-\d{2}$/.test(fromMonth) || !/^\d{4}-\d{2}$/.test(toMonth)) return []
@@ -102,7 +104,7 @@ function ProofAttachment({ label, file, onChange }) {
       )}
       <div className="ml-auto flex flex-wrap gap-2">
         <PhotoButton title={label} label={file ? 'Retake' : 'Take photo'} onPhoto={pick} />
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:border-brand">
+        <label className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:border-brand">
           <Upload size={13} /> Choose photo
           <input
             type="file"
@@ -126,6 +128,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
   const today = todayIndia()
   const currentMonth = today.slice(0, 7)
 
+  const [step, setStep] = useState(1)
   const [form, setForm] = useState({
     name: '',
     phone: '',
@@ -141,7 +144,6 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
 
   const [security, setSecurity] = useState({
     amount: '',
-    agreed: '',
     receivedOn: today,
     method: 'UPI',
     reference: '',
@@ -193,7 +195,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
   const months = monthsBetween(rent.fromMonth, currentMonth)
   const maxRentPayable = monthlyRentNum * months.length
   const rentAmountNum = Number(rent.amount || 0)
-  const shares = rent.mode === 'PAID' ? shareAcrossMonths(Math.min(rentAmountNum, maxRentPayable), monthlyRentNum, months) : []
+  const shares = rent.mode === 'PAID' ? shareAcrossMonths(rentAmountNum, monthlyRentNum, months) : []
 
   const onDateChange = (e) => {
     const nextDate = e.target.value
@@ -216,24 +218,45 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
     ? missingPersonDetails({ name: form.name, gender: form.gender, details: papers })
     : []
 
-  // Months up to this month are paid first; anything above is saved as advance rent (up to 12 months ahead).
-  const advanceNum = rent.mode === 'PAID' ? Math.max(0, rentAmountNum - maxRentPayable) : 0
-  const secAgreedNum = security.agreed === '' ? 0 : Number(security.agreed || 0)
-  const secStillToGet = secAgreedNum > 0 ? Math.max(0, secAgreedNum - Number(security.amount || 0)) : 0
   const rentError =
     !months.length
       ? `Choose a month up to ${currentMonth} (at most 36 months back).`
-      : advanceNum > 0 && advanceNum > monthlyRentNum * 12
-        ? `Advance rent can be at most 12 months of rent. The most you can enter is ${formatINR(maxRentPayable + monthlyRentNum * 12)}.`
-        : advanceNum > 0 && rent.method === 'UPI' && !rent.reference.trim()
-          ? 'Enter the UTR for the advance rent.'
-          : secAgreedNum > 0 && secAgreedNum < Number(security.amount || 0)
-            ? 'The full security agreed cannot be less than the security received.'
-            : ''
+      : rent.mode === 'PAID' && monthlyRentNum > 0 && rentAmountNum > maxRentPayable
+        ? `Amount paid cannot exceed ${formatINR(maxRentPayable)} (${months.length} month${months.length === 1 ? '' : 's'} up to ${shortMonth(currentMonth)}).`
+        : ''
+
+  const step1Valid =
+    form.name.trim().length >= 2 &&
+    form.phone.replace(/\D/g, '').length >= 10 &&
+    Boolean(form.gender) &&
+    Boolean(form.moveInDate) &&
+    monthlyRentNum >= 1
+
+  const step2Valid = !form.makeAgreement || !missingAgreement.length
+  const secAmt = Number(security.amount || 0)
+  const step3Valid = secAmt === 0 || security.method !== 'UPI' || Boolean(security.reference.trim())
+  const step4Valid =
+    !rentError &&
+    (rent.mode === 'UNPAID' || (rentAmountNum >= 1 && (rent.method !== 'UPI' || Boolean(rent.reference.trim()))))
+
+  const nextStep = () => {
+    if (step === 1 && !step1Valid) {
+      toast.error('Fill in name, 10-digit mobile, gender, shifting date, and monthly rent.')
+      return
+    }
+    if (step === 2 && !step2Valid) {
+      toast.error(`Required for agreement: ${missingAgreement.join(', ')}.`)
+      return
+    }
+    if (step === 3 && !step3Valid) {
+      toast.error('Enter the UPI transaction reference (UTR) for security, or change Paid by.')
+      return
+    }
+    setStep((s) => Math.min(STEPS.length, s + 1))
+  }
 
   const save = useMutation({
     mutationFn: async () => {
-      const secAmt = Number(security.amount || 0)
       const body = {
         bedId: bed._id,
         name: form.name.trim(),
@@ -261,7 +284,6 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
           ? {
               security: {
                 amount: secAmt,
-                ...(secAgreedNum > 0 ? { agreed: secAgreedNum } : {}),
                 receivedOn: security.receivedOn || form.moveInDate,
                 method: security.method,
                 ...(security.reference.trim() ? { reference: security.reference.trim() } : {}),
@@ -298,7 +320,6 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
       return created
     },
     onSuccess: (data) => {
-      if (data.advanceNote) toast.error(data.advanceNote)
       toast.success(
         form.makeAgreement
           ? 'Resident added. Complete photo, ID and agreement signing next.'
@@ -315,16 +336,6 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
 
   if (!open || !bed || !room || !property) return null
 
-  const canSubmit =
-    form.name.trim().length >= 2 &&
-    form.phone.trim().length >= 10 &&
-    Boolean(form.gender) &&
-    Boolean(form.moveInDate) &&
-    monthlyRentNum >= 1 &&
-    !rentError &&
-    !missingAgreement.length &&
-    (rent.mode === 'UNPAID' || rentAmountNum >= 1)
-
   return (
     <Modal
       open={open}
@@ -332,353 +343,407 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
       title={`Add resident · Room ${room.roomNumber}, Bed ${bed.bedNumber}`}
       onClose={onClose}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button loading={save.isPending} disabled={!canSubmit} onClick={() => save.mutate()}>
-            {form.makeAgreement ? 'Save & continue to agreement' : 'Save & open checklist'}
-          </Button>
-        </>
+        <div className="flex w-full items-center justify-between gap-2">
+          {step > 1 ? (
+            <Button variant="secondary" onClick={() => setStep((s) => s - 1)}>
+              <ArrowLeft size={15} /> Back
+            </Button>
+          ) : (
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+          )}
+          {step < STEPS.length ? (
+            <Button onClick={nextStep}>
+              Next: {STEPS[step]} <ArrowRight size={15} />
+            </Button>
+          ) : (
+            <Button loading={save.isPending} disabled={!step4Valid} onClick={() => save.mutate()}>
+              {form.makeAgreement ? 'Save & sign agreement' : 'Save & open checklist'}
+            </Button>
+          )}
+        </div>
       }
     >
       <form
         className="grid gap-5"
         onSubmit={(e) => {
           e.preventDefault()
-          if (canSubmit) save.mutate()
+          if (step < STEPS.length) nextStep()
+          else if (step4Valid) save.mutate()
         }}
       >
-        <p className="text-sm text-ink-600">
-          For someone who already lives at <strong className="text-ink-950">{property.name}</strong>.
-        </p>
+        <StepBar
+          steps={STEPS}
+          current={step}
+          onStep={(n) => setStep(n)}
+          hint={property.name}
+        />
 
-        {/* 1. Resident & date of shifting */}
-        <section className="grid gap-3 rounded-2xl border border-line p-4">
-          <h3 className="font-display text-lg text-ink-950">1. Resident & stay</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Full name" required>
-              <Input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="First and last name"
-                required
-                minLength={2}
-                maxLength={100}
-              />
-            </Field>
-            <Field label="Mobile number" required>
-              <Input
-                type="tel"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="10-digit mobile"
-                required
-                maxLength={16}
-              />
-            </Field>
-            <Field label="Gender" required>
-              <Select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} required>
-                <option value="">Choose…</option>
-                <option value="MALE">Male</option>
-                <option value="FEMALE">Female</option>
-                <option value="OTHER">Other</option>
-              </Select>
-            </Field>
-            <Field label="Date of shifting" required>
-              <DateInput max={today} value={form.moveInDate} onChange={onDateChange} required />
-            </Field>
-            <Field label="Monthly rent (₹)" required>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min="1"
-                step="1"
-                value={form.monthlyRent}
-                onChange={onMonthlyRentChange}
-                required
-              />
-            </Field>
-            <Field
-              label="Rent cycle"
-              hint={
-                form.cycleOverride
-                  ? `Changed by hand (shifting date gives ${autoCycle.cycle}).`
-                  : 'Follows the shifting date automatically; change if needed.'
-              }
-            >
-              <Select
-                value={activeCycle}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    cycleOverride: e.target.value === autoCycle.cycle ? '' : e.target.value,
-                  })
-                }
-              >
-                <option value="1 to 7">1 to 7 (due on the 1st)</option>
-                <option value="15 to 20">15 to 20 (due on the 15th)</option>
-              </Select>
-            </Field>
-          </div>
-          <p className="text-xs text-ink-500">Selected cycle: {activeCycleLabel}</p>
-        </section>
-
-        {/* 2. Agreement */}
-        <section className="grid gap-3 rounded-2xl border border-line p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-lg text-ink-950">2. Make agreement</h3>
-              <p className="text-xs text-ink-600">
-                Choose Yes if this resident needs a signed licence agreement.
-              </p>
-            </div>
-            <div className="inline-flex rounded-xl border border-line bg-paper p-1" role="group" aria-label="Make agreement">
-              <button
-                type="button"
-                aria-pressed={!form.makeAgreement}
-                onClick={() => setForm({ ...form, makeAgreement: false })}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  !form.makeAgreement ? 'bg-brand text-white' : 'text-ink-700 hover:text-ink-950'
-                }`}
-              >
-                No
-              </button>
-              <button
-                type="button"
-                aria-pressed={form.makeAgreement}
-                onClick={() => setForm({ ...form, makeAgreement: true })}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  form.makeAgreement ? 'bg-brand text-white' : 'text-ink-700 hover:text-ink-950'
-                }`}
-              >
-                Yes
-              </button>
-            </div>
-          </div>
-
-          {form.makeAgreement ? (
-            <div className="grid gap-4 border-t border-line pt-3">
-              <PapersFields value={papers} onChange={setPapers} required />
-              <AgreementTerms moveInDate={form.moveInDate} value={terms} onChange={setTerms} />
-              {missingAgreement.length ? (
-                <p className="text-xs font-medium text-warning" role="status">
-                  Required for agreement: {missingAgreement.join(', ')}.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-
-        {/* 3. Security deposit */}
-        <section className="grid gap-3 rounded-2xl border border-line p-4">
-          <h3 className="font-display text-lg text-ink-950">3. Security deposit</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Security amount (₹)" hint="Leave 0 if none">
-              <Input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={security.amount}
-                onChange={(e) => setSecurity({ ...security, amount: e.target.value })}
-              />
-            </Field>
-            <Field label="Full security agreed (₹)" hint={secStillToGet > 0 ? `Still to receive: ${formatINR(secStillToGet)}` : 'Leave empty if the whole security was paid'}>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                value={security.agreed}
-                onChange={(e) => setSecurity({ ...security, agreed: e.target.value })}
-              />
-            </Field>
-            <Field label="Received on">
-              <DateInput
-                max={today}
-                value={security.receivedOn}
-                onChange={(e) => setSecurity({ ...security, receivedOn: e.target.value })}
-              />
-            </Field>
-            <Field label="Paid by">
-              <Select
-                value={security.method}
-                onChange={(e) => setSecurity({ ...security, method: e.target.value })}
-              >
-                {Object.entries(METHODS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label={security.method === 'CASH' ? 'Receipt / slip note' : 'Transaction ID (UTR)'}
-              required={Number(security.amount || 0) > 0 && security.method === 'UPI'}
-            >
-              <Input
-                value={security.reference}
-                onChange={(e) => setSecurity({ ...security, reference: e.target.value })}
-                maxLength={100}
-              />
-            </Field>
-          </div>
-          {Number(security.amount || 0) > 0 ? (
-            <>
-              <UpiPhoto
-                expected={Number(security.amount || 0)}
-                onRead={(r) => {
-                  if (r.amount || r.utr) {
-                    setSecurity((s) => ({
-                      ...s,
-                      method: 'UPI',
-                      amount: r.amount != null ? String(r.amount) : s.amount,
-                      reference: r.utr ?? s.reference,
-                    }))
-                  }
-                }}
-              />
-              <ProofAttachment label="Security payment photo" file={securityPhoto} onChange={setSecurityPhoto} />
-            </>
-          ) : null}
-        </section>
-
-        {/* 4. Rent */}
-        <section className="grid gap-3 rounded-2xl border border-line p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-lg text-ink-950">4. Rent</h3>
-            <div className="inline-flex rounded-xl border border-line bg-paper p-1" role="group" aria-label="Rent status">
-              <button
-                type="button"
-                aria-pressed={rent.mode === 'PAID'}
-                onClick={() => setRent({ ...rent, mode: 'PAID' })}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  rent.mode === 'PAID' ? 'bg-brand text-white' : 'text-ink-700 hover:text-ink-950'
-                }`}
-              >
-                Rent paid
-              </button>
-              <button
-                type="button"
-                aria-pressed={rent.mode === 'UNPAID'}
-                onClick={() => setRent({ ...rent, mode: 'UNPAID' })}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  rent.mode === 'UNPAID' ? 'bg-brand text-white' : 'text-ink-700 hover:text-ink-950'
-                }`}
-              >
-                Rent not paid yet
-              </button>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              label={rent.mode === 'PAID' ? 'Paid starting from month' : 'Due from month'}
-              required
-              hint={
-                months.length
-                  ? `Creates ${months.length} monthly bill${months.length === 1 ? '' : 's'} (${shortMonth(months[0])} to ${shortMonth(months[months.length - 1])}).`
-                  : undefined
-              }
-            >
-              <Input
-                type="month"
-                max={currentMonth}
-                value={rent.fromMonth}
-                onChange={(e) => setRent({ ...rent, fromMonth: e.target.value })}
-                required
-              />
-            </Field>
-
-            {rent.mode === 'PAID' ? (
-              <Field
-                label="Amount received (₹)"
-                required
-                hint={maxRentPayable > 0 ? `Up to ${formatINR(maxRentPayable)} across ${months.length} month${months.length === 1 ? '' : 's'}` : undefined}
-              >
+        {/* Step 1: Person & stay */}
+        {step === 1 ? (
+          <section key="step-1" className="step-enter grid gap-4">
+            <p className="rounded-xl bg-brand-soft/60 px-3.5 py-2.5 text-xs text-ink-700">
+              Use this for someone who <strong>already lives here</strong>. We’ll set up their bed, rent cycle, security, and past rent in 4 quick steps.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Full name" required>
+                <Input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="First and last name"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                />
+              </Field>
+              <Field label="Mobile number" required>
+                <Input
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="10-digit mobile"
+                  required
+                  maxLength={16}
+                />
+              </Field>
+              <Field label="Gender" required>
+                <Select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} required>
+                  <option value="">Choose…</option>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </Select>
+              </Field>
+              <Field label="Date of shifting" required hint="When they started staying">
+                <DateInput max={today} value={form.moveInDate} onChange={onDateChange} required />
+              </Field>
+              <Field label="Monthly rent (₹)" required>
                 <Input
                   type="number"
                   inputMode="numeric"
                   min="1"
-                  max={maxRentPayable || undefined}
                   step="1"
-                  value={rent.amount}
-                  onChange={(e) => {
-                    setRentAmountTouched(true)
-                    setRent({ ...rent, amount: e.target.value })
-                  }}
+                  value={form.monthlyRent}
+                  onChange={onMonthlyRentChange}
                   required
                 />
               </Field>
-            ) : null}
-          </div>
+              <Field
+                label="Rent cycle"
+                hint={
+                  form.cycleOverride
+                    ? `Changed by hand (shifting date gives ${autoCycle.cycle}).`
+                    : 'Auto-picked from shifting date; change if needed.'
+                }
+              >
+                <Select
+                  value={activeCycle}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      cycleOverride: e.target.value === autoCycle.cycle ? '' : e.target.value,
+                    })
+                  }
+                >
+                  <option value="1 to 7">1 to 7 (due on the 1st)</option>
+                  <option value="15 to 20">15 to 20 (due on the 15th)</option>
+                </Select>
+              </Field>
+            </div>
+            <p className="text-xs text-ink-500">Selected cycle: {activeCycleLabel}</p>
+          </section>
+        ) : null}
 
-          {rent.mode === 'PAID' ? (
-            <>
-              {shares.length > 1 || advanceNum > 0 || (shares.length === 1 && monthlyRentNum > 0 && rentAmountNum !== monthlyRentNum) ? (
-                <p className="rounded-xl border border-brand/25 bg-brand-soft/60 px-3.5 py-2 text-xs font-medium text-ink-800">
-                  Shared over: {shares.map((s) => `${s.label} ${formatINR(s.amount)}`).join(', ')}{advanceNum > 0 ? `. Advance rent for the next months: ${formatINR(advanceNum)}` : ''}
-                </p>
-              ) : null}
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Payment date" required>
-                  <DateInput
-                    max={today}
-                    value={rent.paymentDate}
-                    onChange={(e) => setRent({ ...rent, paymentDate: e.target.value })}
+        {/* Step 2: Agreement */}
+        {step === 2 ? (
+          <section key="step-2" className="step-enter grid gap-4">
+            <div>
+              <h3 className="font-display text-lg text-ink-950">Do you want to make an agreement?</h3>
+              <p className="mt-0.5 text-xs text-ink-600">
+                Choose <strong>Yes</strong> if they need a signed licence agreement. Choose <strong>No</strong> to skip straight to security & rent.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Make agreement">
+              <button
+                type="button"
+                aria-pressed={!form.makeAgreement}
+                onClick={() => setForm({ ...form, makeAgreement: false })}
+                className={`pressable flex items-start gap-3 rounded-2xl border p-4 text-left ${
+                  !form.makeAgreement
+                    ? 'border-brand bg-brand-soft/60 ring-2 ring-brand/20'
+                    : 'border-line bg-paper/50 hover:border-ink-300'
+                }`}
+              >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-card text-ink-700 shadow-xs">
+                  <ShieldCheck size={18} />
+                </span>
+                <span>
+                  <span className="block text-sm font-bold text-ink-950">No agreement now</span>
+                  <span className="mt-0.5 block text-xs text-ink-600">Skip ID & parents’ details. You can add them later from the checklist.</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={form.makeAgreement}
+                onClick={() => setForm({ ...form, makeAgreement: true })}
+                className={`pressable flex items-start gap-3 rounded-2xl border p-4 text-left ${
+                  form.makeAgreement
+                    ? 'border-brand bg-brand-soft/60 ring-2 ring-brand/20'
+                    : 'border-line bg-paper/50 hover:border-ink-300'
+                }`}
+              >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-xs">
+                  <FileCheck2 size={18} />
+                </span>
+                <span>
+                  <span className="block text-sm font-bold text-ink-950">Yes, make agreement</span>
+                  <span className="mt-0.5 block text-xs text-ink-600">Fill in parents’ names, address, ID, and agreement months now.</span>
+                </span>
+              </button>
+            </div>
+
+            {form.makeAgreement ? (
+              <div className="step-enter grid gap-4 border-t border-line pt-3">
+                <PapersFields value={papers} onChange={setPapers} required />
+                <AgreementTerms moveInDate={form.moveInDate} value={terms} onChange={setTerms} />
+                {missingAgreement.length ? (
+                  <p className="text-xs font-medium text-warning" role="status">
+                    Required for agreement: {missingAgreement.join(', ')}.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* Step 3: Security deposit */}
+        {step === 3 ? (
+          <section key="step-3" className="step-enter grid gap-4">
+            <div>
+              <h3 className="font-display text-lg text-ink-950">Security deposit</h3>
+              <p className="mt-0.5 text-xs text-ink-600">
+                Enter how much security deposit they gave, or leave it blank / 0 if no security was taken.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Security amount (₹)" hint="Leave 0 if none">
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1"
+                  value={security.amount}
+                  onChange={(e) => setSecurity({ ...security, amount: e.target.value })}
+                />
+              </Field>
+              <Field label="Received on">
+                <DateInput
+                  max={today}
+                  value={security.receivedOn}
+                  onChange={(e) => setSecurity({ ...security, receivedOn: e.target.value })}
+                />
+              </Field>
+              <Field label="Paid by">
+                <Select
+                  value={security.method}
+                  onChange={(e) => setSecurity({ ...security, method: e.target.value })}
+                >
+                  {Object.entries(METHODS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label={security.method === 'CASH' ? 'Receipt / slip note' : 'Transaction ID (UTR)'}
+                required={secAmt > 0 && security.method === 'UPI'}
+              >
+                <Input
+                  value={security.reference}
+                  onChange={(e) => setSecurity({ ...security, reference: e.target.value })}
+                  maxLength={100}
+                />
+              </Field>
+            </div>
+            {secAmt > 0 ? (
+              <>
+                <UpiPhoto
+                  expected={secAmt}
+                  onRead={(r) => {
+                    if (r.amount || r.utr) {
+                      setSecurity((s) => ({
+                        ...s,
+                        method: 'UPI',
+                        amount: r.amount != null ? String(r.amount) : s.amount,
+                        reference: r.utr ?? s.reference,
+                      }))
+                    }
+                  }}
+                />
+                <ProofAttachment label="Security payment photo" file={securityPhoto} onChange={setSecurityPhoto} />
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* Step 4: Rent & confirm */}
+        {step === 4 ? (
+          <section key="step-4" className="step-enter grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg text-ink-950">Rent status</h3>
+                <p className="text-xs text-ink-600">Has the resident already paid rent, or is it pending?</p>
+              </div>
+              <div className="inline-flex rounded-xl border border-line bg-paper p-1" role="group" aria-label="Rent status">
+                <button
+                  type="button"
+                  aria-pressed={rent.mode === 'PAID'}
+                  onClick={() => setRent({ ...rent, mode: 'PAID' })}
+                  className={`pressable rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                    rent.mode === 'PAID' ? 'bg-brand text-white' : 'text-ink-700 hover:text-ink-950'
+                  }`}
+                >
+                  Rent paid
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={rent.mode === 'UNPAID'}
+                  onClick={() => setRent({ ...rent, mode: 'UNPAID' })}
+                  className={`pressable rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                    rent.mode === 'UNPAID' ? 'bg-brand text-white' : 'text-ink-700 hover:text-ink-950'
+                  }`}
+                >
+                  Rent not paid yet
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label={rent.mode === 'PAID' ? 'Paid starting from month' : 'Due from month'}
+                required
+                hint={
+                  months.length
+                    ? `Creates ${months.length} monthly bill${months.length === 1 ? '' : 's'} (${shortMonth(months[0])} to ${shortMonth(months[months.length - 1])}).`
+                    : undefined
+                }
+              >
+                <Input
+                  type="month"
+                  max={currentMonth}
+                  value={rent.fromMonth}
+                  onChange={(e) => setRent({ ...rent, fromMonth: e.target.value })}
+                  required
+                />
+              </Field>
+
+              {rent.mode === 'PAID' ? (
+                <Field
+                  label="Amount received (₹)"
+                  required
+                  hint={maxRentPayable > 0 ? `Up to ${formatINR(maxRentPayable)} across ${months.length} month${months.length === 1 ? '' : 's'}` : undefined}
+                >
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max={maxRentPayable || undefined}
+                    step="1"
+                    value={rent.amount}
+                    onChange={(e) => {
+                      setRentAmountTouched(true)
+                      setRent({ ...rent, amount: e.target.value })
+                    }}
                     required
                   />
                 </Field>
-                <Field label="Paid by" required>
-                  <Select value={rent.method} onChange={(e) => setRent({ ...rent, method: e.target.value })}>
-                    {Object.entries(METHODS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field
-                  label={rent.method === 'CASH' ? 'Receipt / slip note' : 'Transaction ID (UTR)'}
-                  required={rent.method === 'UPI' || (advanceNum > 0 && rent.method === 'UPI')}
-                >
-                  <Input
-                    value={rent.reference}
-                    onChange={(e) => setRent({ ...rent, reference: e.target.value })}
-                    maxLength={100}
-                  />
-                </Field>
-              </div>
-              <UpiPhoto
-                expected={rentAmountNum || monthlyRentNum}
-                onRead={(r) => {
-                  if (r.amount || r.utr) {
-                    if (r.amount != null) setRentAmountTouched(true)
-                    setRent((prev) => ({
-                      ...prev,
-                      method: 'UPI',
-                      amount: r.amount != null ? String(r.amount) : prev.amount,
-                      reference: r.utr ?? prev.reference,
-                    }))
-                  }
-                }}
-              />
-              <ProofAttachment label="Rent payment photo" file={rentPhoto} onChange={setRentPhoto} />
-            </>
-          ) : (
-            <p className="rounded-xl border border-warning/35 bg-warning-bg px-3.5 py-2 text-xs text-warning">
-              {months.length
-                ? `${months.length} month${months.length === 1 ? '' : 's'} (${formatINR(maxRentPayable || 0)}) will be recorded as pending rent due.`
-                : 'Choose the month from which rent is due.'}
-            </p>
-          )}
+              ) : null}
+            </div>
 
-          {rentError ? (
-            <p className="text-xs font-medium text-danger" role="alert">
-              {rentError}
-            </p>
-          ) : null}
-        </section>
+            {rent.mode === 'PAID' ? (
+              <>
+                {shares.length > 1 || (shares.length === 1 && monthlyRentNum > 0 && rentAmountNum !== monthlyRentNum) ? (
+                  <p className="rounded-xl border border-brand/25 bg-brand-soft/60 px-3.5 py-2 text-xs font-medium text-ink-800">
+                    Shared over: {shares.map((s) => `${s.label} ${formatINR(s.amount)}`).join(', ')}
+                  </p>
+                ) : null}
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Payment date" required>
+                    <DateInput
+                      max={today}
+                      value={rent.paymentDate}
+                      onChange={(e) => setRent({ ...rent, paymentDate: e.target.value })}
+                      required
+                    />
+                  </Field>
+                  <Field label="Paid by" required>
+                    <Select value={rent.method} onChange={(e) => setRent({ ...rent, method: e.target.value })}>
+                      {Object.entries(METHODS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field
+                    label={rent.method === 'CASH' ? 'Receipt / slip note' : 'Transaction ID (UTR)'}
+                    required={rent.method === 'UPI'}
+                  >
+                    <Input
+                      value={rent.reference}
+                      onChange={(e) => setRent({ ...rent, reference: e.target.value })}
+                      maxLength={100}
+                    />
+                  </Field>
+                </div>
+                <UpiPhoto
+                  expected={rentAmountNum || monthlyRentNum}
+                  onRead={(r) => {
+                    if (r.amount || r.utr) {
+                      if (r.amount != null) setRentAmountTouched(true)
+                      setRent((prev) => ({
+                        ...prev,
+                        method: 'UPI',
+                        amount: r.amount != null ? String(r.amount) : prev.amount,
+                        reference: r.utr ?? prev.reference,
+                      }))
+                    }
+                  }}
+                />
+                <ProofAttachment label="Rent payment photo" file={rentPhoto} onChange={setRentPhoto} />
+              </>
+            ) : (
+              <p className="rounded-xl border border-warning/35 bg-warning-bg px-3.5 py-2 text-xs text-warning">
+                {months.length
+                  ? `${months.length} month${months.length === 1 ? '' : 's'} (${formatINR(maxRentPayable || 0)}) will be recorded as pending rent due.`
+                  : 'Choose the month from which rent is due.'}
+              </p>
+            )}
+
+            {rentError ? (
+              <p className="text-xs font-medium text-danger" role="alert">
+                {rentError}
+              </p>
+            ) : null}
+
+            {/* Quick review summary */}
+            <div className="rounded-2xl border border-line bg-paper/60 p-3.5 text-xs">
+              <p className="mb-1.5 font-bold uppercase tracking-[0.12em] text-ink-500">Summary</p>
+              <div className="grid gap-1 text-ink-700 sm:grid-cols-2">
+                <span>Resident: <strong className="text-ink-950">{form.name}</strong></span>
+                <span>Shifted: <strong className="text-ink-950">{formatDate(form.moveInDate)}</strong></span>
+                <span>Monthly rent: <strong className="text-ink-950">{formatINR(monthlyRentNum)}</strong></span>
+                <span>Security: <strong className="text-ink-950">{secAmt > 0 ? formatINR(secAmt) : 'None'}</strong></span>
+                <span>Agreement: <strong className="text-ink-950">{form.makeAgreement ? 'Yes' : 'No'}</strong></span>
+                <span>Rent: <strong className="text-ink-950">{rent.mode === 'PAID' ? `${formatINR(rentAmountNum)} paid` : `${months.length} mo unpaid`}</strong></span>
+              </div>
+            </div>
+          </section>
+        ) : null}
       </form>
     </Modal>
   )

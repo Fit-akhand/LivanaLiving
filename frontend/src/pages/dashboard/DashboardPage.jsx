@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  AlertTriangle, BadgeCheck, BarChart3, BedDouble, BookOpen, Building2, CalendarCheck, CalendarClock, ChartNoAxesColumn, Clock, DoorOpen, FileText, IndianRupee,
+  AlertTriangle, BadgeCheck, BarChart3, BedDouble, BookOpen, Building2, CalendarCheck, CalendarClock, ChartNoAxesColumn, CheckCircle2, Circle, Clock, DoorOpen, FileText, IndianRupee,
   Landmark, LogOut, Megaphone, MessageSquareWarning, PhoneCall, Plus, ReceiptText, UserCog, UserPlus, UserRound, Users, UtensilsCrossed, Wallet,
 } from 'lucide-react'
 import { dashboardApi } from '../../services/apis'
@@ -178,10 +178,54 @@ export function DashboardPage() {
                   <span className="min-w-0 text-center sm:text-left"><span className="block text-xs font-bold leading-tight text-ink-950 sm:text-sm">{label}</span><span className="hidden text-xs leading-snug text-ink-600 sm:block">{hint}</span></span>
                 </>
               )
-              const shape = 'flex h-full w-full flex-col items-center gap-2 rounded-2xl p-1.5 text-center transition active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 sm:flex-row sm:gap-2.5 sm:rounded-xl sm:border sm:border-line sm:p-3 sm:text-left sm:hover:border-brand sm:hover:shadow-md'
+              const shape = 'pressable flex h-full w-full flex-col items-center gap-2 rounded-2xl p-1.5 text-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30 sm:flex-row sm:gap-2.5 sm:rounded-xl sm:border sm:border-line sm:p-3 sm:text-left sm:hover:border-brand sm:hover:shadow-md'
               return <li key={label} className="w-[84px] shrink-0 snap-start sm:w-[208px]">{to ? <Link to={to} className={shape}>{body}</Link> : <button type="button" onClick={onClick} className={shape}>{body}</button>}</li>
             })}
           </ul>
+        </Panel>
+      ) : null}
+
+      {/* Friendly step-by-step setup guide when a property is brand new */}
+      {owner && ((beds?.rooms || 0) === 0 || (tenants?.staying || 0) === 0) ? (
+        <Panel title="Getting started · 3 easy steps">
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {[
+              {
+                step: '1. Map rooms & beds',
+                hint: 'Add floors, rooms and beds on the floor map.',
+                done: (beds?.total || 0) > 0,
+                to: '/rooms',
+              },
+              {
+                step: '2. Set prices & UPI',
+                hint: 'Add monthly rent, deposit, and payment details.',
+                done: false,
+                to: '/pricing',
+              },
+              {
+                step: '3. Add residents',
+                hint: 'Tap any vacant bed to add an existing resident or booking.',
+                done: (tenants?.staying || 0) > 0,
+                to: '/rooms',
+              },
+            ].map((item) => (
+              <Link
+                key={item.step}
+                to={item.to}
+                className="pressable flex items-start gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 hover:border-brand/45 hover:bg-brand-soft/30"
+              >
+                {item.done ? (
+                  <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                ) : (
+                  <Circle size={20} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+                )}
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-ink-950">{item.step}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-ink-600">{item.hint}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
         </Panel>
       ) : null}
       <CollectRent open={collecting} onClose={() => setCollecting(false)} />

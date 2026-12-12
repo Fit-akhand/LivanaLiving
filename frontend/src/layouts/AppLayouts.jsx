@@ -89,7 +89,7 @@ function navClass(active) {
     'group relative flex items-center gap-3',
     'rounded-xl px-3 py-2.5',
     'text-[13px] font-semibold',
-    'transition-all duration-150 ease-out',
+    'transition-all duration-150 ease-out active:scale-[0.98]',
     active
       ? [
           // Soft royal-blue tint paired with a slim logo-gold bar on its left edge.
@@ -373,8 +373,50 @@ function SupportCard() {
 
 // Frosted bar at the bottom of a phone. The page you are on sits in a soft pill with a top indicator bar.
 // Owners, managers and staff get a "+" in the middle for the things done every day.
+function useBodyScrollLock(locked) {
+  useEffect(() => {
+    if (!locked) return undefined
+    const html = document.documentElement
+    const body = document.body
+    const prevHtmlOverflow = html.style.overflow
+    const prevBodyOverflow = body.style.overflow
+    const prevOverscroll = html.style.overscrollBehavior
+    html.style.overflow = 'hidden'
+    html.style.overscrollBehavior = 'none'
+    body.style.overflow = 'hidden'
+    return () => {
+      html.style.overflow = prevHtmlOverflow
+      html.style.overscrollBehavior = prevOverscroll
+      body.style.overflow = prevBodyOverflow
+    }
+  }, [locked])
+}
+
+function useScrolled(threshold = 8) {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > threshold)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [threshold])
+  return scrolled
+}
+
+function PageView({ children }) {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [pathname])
+  return (
+    <div key={pathname} className="page-enter">
+      {children}
+    </div>
+  )
+}
+
 function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
-  const cell = 'relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors'
+  const cell = 'relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-all duration-150 active:scale-90'
   const link = ({ to, label, Icon }) => {
     const count = asNumber(counts[to])
     return (
@@ -561,7 +603,7 @@ function Sidebar({
   counts = {},
 }) {
   return (
-    <div className="flex h-full flex-col bg-card">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-card">
       {/* Brand */}
       <div className="flex h-[72px] shrink-0 items-center border-b border-line px-5">
         <Link to="/" aria-label={`${BRAND.name} home`} className="min-w-0"><BrandLockup /></Link>
@@ -582,7 +624,7 @@ function Sidebar({
 
       {/* Navigation */}
       <nav
-        className="flex-1 overflow-y-auto px-3 py-4"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 [-webkit-overflow-scrolling:touch]"
         aria-label={tenant ? 'Resident navigation' : 'Main navigation'}
       >
         {!tenant ? (
@@ -687,6 +729,8 @@ export function DashboardLayout() {
   const [open, setOpen] = useState(false)
   const [quick, setQuick] = useState(false)
   const [collecting, setCollecting] = useState(false)
+  const scrolled = useScrolled()
+  useBodyScrollLock(open)
 
   const currentPropertyId = usePropertyStore(
     (s) => s.currentPropertyId
@@ -815,15 +859,15 @@ export function DashboardLayout() {
 
       {/* Mobile sidebar */}
       {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 overscroll-none lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-gray-950/45 backdrop-blur-[3px]"
+            className="backdrop-in absolute inset-0 touch-none bg-gray-950/45 backdrop-blur-[3px]"
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
 
-          <div className="relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
+          <div className="drawer-in relative h-[100dvh] w-[285px] border-r border-line bg-card shadow-2xl">
             <Sidebar
               counts={counts}
               user={user}
@@ -856,7 +900,7 @@ export function DashboardLayout() {
         <DemoBanner />
         <SupportBar />
         {/* Header */}
-        <header className="sticky top-0 z-20 border-b border-line bg-card/80 backdrop-blur-xl">
+        <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>
           <div className="flex h-14 items-center gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
             <button
               type="button"
@@ -924,7 +968,9 @@ export function DashboardLayout() {
           </nav>
 
           <ErrorBoundary>
-            <Outlet />
+            <PageView>
+              <Outlet />
+            </PageView>
           </ErrorBoundary>
         </main>
       </div>
@@ -956,6 +1002,8 @@ export function TenantLayout() {
 
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const scrolled = useScrolled()
+  useBodyScrollLock(open)
 
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'unread'],
@@ -984,15 +1032,15 @@ export function TenantLayout() {
 
       {/* Mobile sidebar */}
       {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 overscroll-none lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-gray-950/45 backdrop-blur-[3px]"
+            className="backdrop-in absolute inset-0 touch-none bg-gray-950/45 backdrop-blur-[3px]"
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
 
-          <div className="relative h-full w-[285px] border-r border-line bg-card shadow-2xl">
+          <div className="drawer-in relative h-[100dvh] w-[285px] border-r border-line bg-card shadow-2xl">
             <Sidebar
               user={user}
               groups={[]}
@@ -1015,7 +1063,7 @@ export function TenantLayout() {
         <DemoBanner />
         <SupportBar />
         {/* Header */}
-        <header className="sticky top-0 z-20 border-b border-line bg-card/80 backdrop-blur-xl">
+        <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>
           <div className="flex h-14 items-center gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -1052,7 +1100,9 @@ export function TenantLayout() {
         {/* Content */}
         <main className="px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
           <ErrorBoundary>
-            <Outlet />
+            <PageView>
+              <Outlet />
+            </PageView>
           </ErrorBoundary>
         </main>
       </div>
