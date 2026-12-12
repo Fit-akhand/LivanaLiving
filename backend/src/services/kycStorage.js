@@ -13,6 +13,20 @@ const cloudinaryReady = () =>
 
 export const saveKycFile = async ({ organization, tenantId, buffer, mimeType }) => {
   if (cloudinaryReady()) {
+    try {
+      return await saveToCloudinary({ organization, tenantId, buffer })
+    } catch (error) {
+      // A wrong or limited Cloudinary key must not stop people being added: keep the file in the database instead.
+      console.error('[kyc] Cloudinary upload failed, saving in the database instead:', error.http_code || '', error.message)
+    }
+  }
+
+  const file = await StoredFile.create({ organization, data: buffer, mimeType, bytes: buffer.length })
+  return { storage: 'database', fileId: file._id, bytes: buffer.length }
+}
+
+const saveToCloudinary = async ({ organization, tenantId, buffer }) => {
+  {
     const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         { folder: `livana-living/kyc/${organization}/${tenantId}`, resource_type: 'image', type: 'private' },
@@ -28,9 +42,6 @@ export const saveKycFile = async ({ organization, tenantId, buffer, mimeType }) 
       bytes: result.bytes,
     }
   }
-
-  const file = await StoredFile.create({ organization, data: buffer, mimeType, bytes: buffer.length })
-  return { storage: 'database', fileId: file._id, bytes: buffer.length }
 }
 
 export const sendKycFile = async (res, doc) => {
