@@ -19,3 +19,4 @@ local-demo-logins.txt
 backend/src/uploads/
 import-logins.txt
 owner-data/
+.env.local

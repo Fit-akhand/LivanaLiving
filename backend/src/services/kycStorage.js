@@ -11,10 +11,18 @@ export const KYC_MAX_BYTES = 4 * 1024 * 1024 // Vercel accepts request bodies up
 const cloudinaryReady = () =>
   Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
 
+// Says where a file went and which Cloudinary settings are present (yes/no only, never the values).
+const logStorage = (where) => {
+  const has = (key) => (process.env[key] ? 'yes' : 'no')
+  console.log(`[upload] saved to ${where} (cloud name ${has('CLOUDINARY_CLOUD_NAME')}, key ${has('CLOUDINARY_API_KEY')}, secret ${has('CLOUDINARY_API_SECRET')})`)
+}
+
 export const saveKycFile = async ({ organization, tenantId, buffer, mimeType }) => {
   if (cloudinaryReady()) {
     try {
-      return await saveToCloudinary({ organization, tenantId, buffer })
+      const saved = await saveToCloudinary({ organization, tenantId, buffer })
+      logStorage('Cloudinary')
+      return saved
     } catch (error) {
       // A wrong or limited Cloudinary key must not stop people being added: keep the file in the database instead.
       console.error('[kyc] Cloudinary upload failed, saving in the database instead:', error.http_code || '', error.message)
@@ -22,6 +30,7 @@ export const saveKycFile = async ({ organization, tenantId, buffer, mimeType }) 
   }
 
   const file = await StoredFile.create({ organization, data: buffer, mimeType, bytes: buffer.length })
+  logStorage('the database')
   return { storage: 'database', fileId: file._id, bytes: buffer.length }
 }
 
