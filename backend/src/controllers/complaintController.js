@@ -5,6 +5,7 @@ import {
   updateComplaint as updateComplaintService,
   deleteComplaint as deleteComplaintService,
   assignComplaint as assignComplaintService,
+  listAssignees as listAssigneesService,
   changeComplaintStatus as changeComplaintStatusService,
 } from '../services/complaintService.js'
 
@@ -160,6 +161,14 @@ export const changeComplaintStatus = async (
       message: 'Complaint status updated successfully.',
       complaint,
     })
+  } catch (error) {
+    next(error)
+  }
+}
+export const getAssignees = async (req, res, next) => {
+  try {
+    const { assignees } = await listAssigneesService({ user: req.user, complaintId: req.params.complaintId })
+    res.status(200).json({ success: true, assignees })
   } catch (error) {
     next(error)
   }

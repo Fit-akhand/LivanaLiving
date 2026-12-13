@@ -108,6 +108,8 @@ export function ComplaintFormPage() {
   )
 }
 
+const ASSIGNEE_ROLES = { BUSINESS_OWNER: 'Owner', PROPERTY_MANAGER: 'Manager', STAFF: 'Staff' }
+
 export function ComplaintDetailPage() {
   const { complaintId } = useParams()
   const user = useAuthStore((s) => s.user)
@@ -118,6 +120,8 @@ export function ComplaintDetailPage() {
   const [del, setDel] = useState(false)
   const query = useQuery({ queryKey: ['complaint', complaintId], queryFn: () => complaintApi.get(complaintId) })
   const c = query.data
+  const canManage = can(user, PERMISSIONS.MANAGE_COMPLAINTS)
+  const people = useQuery({ queryKey: ['complaint-assignees', complaintId], queryFn: () => complaintApi.assignees(complaintId), enabled: canManage })
   const change = useMutation({
     mutationFn: () => complaintApi.changeStatus(complaintId, { status, resolutionNotes: notes || undefined }),
     onSuccess: () => { toast.success('Status updated.'); qc.invalidateQueries({ queryKey: ['complaint', complaintId] }) },
@@ -125,7 +129,12 @@ export function ComplaintDetailPage() {
   })
   const assign = useMutation({
     mutationFn: () => complaintApi.assign(complaintId, { assignedTo }),
-    onSuccess: () => toast.success('Assigned.'),
+    onSuccess: () => {
+      toast.success('Assigned.')
+      setAssignedTo('')
+      qc.invalidateQueries({ queryKey: ['complaint', complaintId] })
+      qc.invalidateQueries({ queryKey: ['complaints'] })
+    },
     onError: (e) => toast.error(e.message),
   })
   const remove = useMutation({
@@ -158,10 +167,13 @@ export function ComplaintDetailPage() {
           </Field>
           <Field label="Resolution notes"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           <Button onClick={() => change.mutate()} disabled={!status}>Update status</Button>
-          <Field label="Assign to user ID">
-            <Input value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} placeholder="MongoDB user ObjectId" />
+          <Field label="Assign to" error={people.isError ? people.error.message : undefined}>
+            <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} disabled={people.isLoading}>
+              <option value="">{people.isLoading ? 'Loading…' : 'Choose a person'}</option>
+              {(people.data || []).map((p) => <option key={p._id} value={p._id}>{p.name} · {ASSIGNEE_ROLES[p.role] || p.role}</option>)}
+            </Select>
           </Field>
-          <Button variant="secondary" onClick={() => assign.mutate()} disabled={!assignedTo}>Assign</Button>
+          <Button variant="secondary" onClick={() => assign.mutate()} disabled={!assignedTo} loading={assign.isPending}>Assign</Button>
         </Card>
       ) : null}
       <ConfirmDialog open={del} title="Delete complaint?" description="This cannot be undone." danger onClose={() => setDel(false)} onConfirm={() => remove.mutate()} />

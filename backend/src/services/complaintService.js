@@ -968,8 +968,9 @@ if (assignee.status !== 'ACTIVE') {
   )
 }
 
+// The owner can take a complaint too.
 if (
-  !['PROPERTY_MANAGER', 'STAFF'].includes(
+  !['BUSINESS_OWNER', 'PROPERTY_MANAGER', 'STAFF'].includes(
     assignee.role
   )
 ) {
@@ -1019,6 +1020,51 @@ complaint.status = 'ASSIGNED'
   await complaint.save()
 
   return complaint
+}
+
+/*
+|--------------------------------------------------------------------------
+| Who a complaint can be assigned to
+|--------------------------------------------------------------------------
+*/
+
+// The owner, plus the active managers and staff of the complaint's property, sorted by name.
+export const listAssignees = async ({ user, complaintId }) => {
+  const complaint = await Complaint.findOne({ _id: complaintId, organization: user.organization }).select('property').lean()
+  if (!complaint) throw createError('Complaint not found.', 404)
+
+  // Only people who can assign a complaint may see the list.
+  if (!['BUSINESS_OWNER', 'PROPERTY_MANAGER', 'STAFF'].includes(user.role)) {
+    throw createError('You are not authorized to assign complaints.', 403)
+  }
+  if (user.role === 'PROPERTY_MANAGER') {
+    const mine = await getManagerAssignment({ user, propertyId: complaint.property })
+    if (!hasPermission(mine, PERMISSIONS.MANAGE_COMPLAINTS)) throw createError('You do not have permission to manage complaints.', 403)
+  }
+  if (user.role === 'STAFF') {
+    const mine = await getStaffAssignment({ user, propertyId: complaint.property })
+    if (!hasPermission(mine, PERMISSIONS.MANAGE_COMPLAINTS)) throw createError('You do not have permission to manage complaints.', 403)
+  }
+
+  const [managers, staff] = await Promise.all([
+    PropertyManagerAssignment.find({ property: complaint.property, status: 'ACTIVE' }).select('manager').lean(),
+    StaffAssignment.find({ property: complaint.property, status: 'ACTIVE' }).select('staff').lean(),
+  ])
+  const people = await User.find({
+    organization: user.organization,
+    status: 'ACTIVE',
+    $or: [
+      { role: 'BUSINESS_OWNER' },
+      { role: 'PROPERTY_MANAGER', _id: { $in: managers.map((m) => m.manager) } },
+      { role: 'STAFF', _id: { $in: staff.map((m) => m.staff) } },
+    ],
+  }).select('name role').lean()
+
+  return {
+    assignees: people
+      .map((p) => ({ _id: p._id, name: p.name, role: p.role }))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { sensitivity: 'base' })),
+  }
 }
 
 /*

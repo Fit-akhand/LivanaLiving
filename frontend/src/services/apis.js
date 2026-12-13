@@ -206,6 +206,7 @@ export const complaintApi = {
     const payload = unwrap(await apiClient.patch(`/complaints/${id}`, body))
     return payload.complaint || payload.data?.complaint
   },
+  assignees: async (id) => asArray(unwrap(await apiClient.get(`/complaints/${id}/assignees`)), 'assignees'),
   assign: async (id, body) => {
     const payload = unwrap(await apiClient.post(`/complaints/${id}/assign`, body))
     return payload.complaint || payload.data?.complaint

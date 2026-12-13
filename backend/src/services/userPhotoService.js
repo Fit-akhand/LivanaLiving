@@ -11,16 +11,30 @@ const sameFile = (a, b) => Boolean(a && b) && ((a.fileId && String(a.fileId) ===
 const mine = async (user) => {
   const doc = await User.findById(user._id).select('+profilePicture profilePictureAt role organization')
   if (!doc) throw createError('Account not found.', 404)
-  const tenant = doc.role === 'TENANT' ? await Tenant.findOne({ user: doc._id }).select('+profilePicture organization') : null
+  const tenant = doc.role === 'TENANT' ? await Tenant.findOne({ user: doc._id }).select('+profilePicture organization kyc.documents') : null
   return { doc, tenant }
 }
 
-const current = ({ doc, tenant }) => (doc.profilePicture?.storage ? doc.profilePicture : tenant?.profilePicture?.storage ? tenant.profilePicture : null)
+// The live photo taken at booking or move-in stays with the resident's papers. It shows as the profile picture until
+// the resident adds their own, and it is never deleted by changing or removing the profile picture.
+const livePhoto = (tenant) => [...(tenant?.kyc?.documents || [])].reverse().find((d) => d.kind === 'PHOTO' && d.mimeType?.startsWith('image/') && d.storage) || null
+
+const current = ({ doc, tenant }) =>
+  doc.profilePicture?.storage ? doc.profilePicture
+    : tenant?.profilePicture?.storage ? tenant.profilePicture
+      : livePhoto(tenant)
+
+// The earlier profile pictures that may be deleted. A file that is also one of the resident's papers is never one of them.
+const ownFiles = (own) =>
+  [own.doc.profilePicture, own.tenant?.profilePicture]
+    .filter((p) => p?.storage)
+    .filter((p) => !(own.tenant?.kyc?.documents || []).some((d) => sameFile(d, p)))
 
 export const photoInfo = async (user) => {
   const own = await mine(user)
   const picture = current(own)
-  return { updatedAt: picture ? picture.uploadedAt || own.doc.profilePictureAt || new Date(0) : null }
+  const ownPicture = Boolean(own.doc.profilePicture?.storage || own.tenant?.profilePicture?.storage)
+  return { updatedAt: picture ? picture.uploadedAt || own.doc.profilePictureAt || new Date(0) : null, own: ownPicture }
 }
 
 export const findPhoto = async (user) => {
@@ -37,7 +51,7 @@ export const savePhoto = async (user, file) => {
   const saved = await saveKycFile({ organization: user.organization || own.doc.organization || 'none', tenantId: user._id, buffer: file.buffer, mimeType: file.mimetype })
   const uploadedAt = new Date()
   const picture = { ...saved, mimeType: file.mimetype, uploadedAt }
-  const old = [own.doc.profilePicture, own.tenant?.profilePicture].filter((p) => p?.storage)
+  const old = ownFiles(own)
 
   await User.updateOne({ _id: own.doc._id }, { $set: { profilePicture: picture, profilePictureAt: uploadedAt } })
   if (own.tenant) await Tenant.updateOne({ _id: own.tenant._id }, { $set: { profilePicture: picture } })
@@ -50,7 +64,7 @@ export const savePhoto = async (user, file) => {
 
 export const removePhoto = async (user) => {
   const own = await mine(user)
-  const old = [own.doc.profilePicture, own.tenant?.profilePicture].filter((p) => p?.storage)
+  const old = ownFiles(own)
   await User.updateOne({ _id: own.doc._id }, { $unset: { profilePicture: 1 }, $set: { profilePictureAt: null } })
   if (own.tenant) await Tenant.updateOne({ _id: own.tenant._id }, { $unset: { profilePicture: 1 } })
   const gone = []
@@ -64,6 +78,16 @@ export const removePhoto = async (user) => {
 export const updateMyProfile = async (user, { name, phone, email } = {}) => {
   const currentDoc = await User.findById(user._id)
   if (!currentDoc) throw createError('Account not found.', 404)
+
+  // A resident's name is written as on their ID and their mobile number is checked by the property team, so only the
+  // team changes them. (There is no OTP, so a number a resident types cannot be trusted.)
+  if (currentDoc.role === 'TENANT') {
+    const sameName = name === undefined || String(name).trim().replace(/\s+/g, ' ') === currentDoc.name
+    const samePhone = phone === undefined || String(phone).trim().replace(/[\s-]/g, '') === currentDoc.phone
+    if (!sameName || !samePhone) throw createError('Your name and mobile number are set by your property team, as on your ID. Please ask your manager to change them.', 403)
+    name = undefined
+    phone = undefined
+  }
 
   const setFields = {}
   const unsetFields = {}

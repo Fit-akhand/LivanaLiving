@@ -485,4 +485,67 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     // The same booking may add to its own token with it.
     assert.equal((await call('owner', 'POST', `/bookings/${first._id}/receipts`, { amount: 500, method: 'UPI', reference: 'UTR-SHARED-1' })).status, 201)
   })
+
+  it('stops a resident changing their own name and mobile number, and keeps the live photo when they add a profile picture', async () => {
+    const before = await M.Tenant.findById(ids.tenant1)
+    assert.equal((await call('resident1', 'PATCH', '/auth/me', { name: 'Renamed Resident' })).status, 403)
+    assert.equal((await call('resident1', 'PATCH', '/auth/me', { phone: '9000000955' })).status, 403)
+    const after = await M.Tenant.findById(ids.tenant1)
+    assert.deepEqual([after.name, after.phone], [before.name, before.phone])
+    // The team can still change them.
+    assert.equal((await call('manager', 'PUT', `/tenants/${ids.tenant1}`, { name: 'As On Id' })).status, 200)
+
+    // The live photo taken at booking shows until the resident adds their own.
+    const StoredFile = (await import('../src/models/StoredFile.js')).default
+    const live = await StoredFile.create({ organization: ids.org, data: PHOTO, mimeType: 'image/png', bytes: PHOTO.length })
+    await M.Tenant.updateOne({ _id: ids.tenant1 }, { $push: { 'kyc.documents': { kind: 'PHOTO', storage: 'database', fileId: live._id, mimeType: 'image/png', bytes: PHOTO.length } } })
+    assert.ok((await ok('resident1', 'GET', '/auth/me/photo/info')).updatedAt)
+
+    const form = new FormData()
+    form.append('kind', 'PICTURE')
+    form.append('file', new Blob([PHOTO], { type: 'image/png' }), 'me.png')
+    const up = await fetch(`${base}/api/auth/me/photo`, { method: 'POST', headers: { cookie: `livana_token=${who.resident1}` }, body: form })
+    assert.equal(up.status, 201)
+    assert.ok(await StoredFile.exists({ _id: live._id }), 'the live photo is still stored')
+    assert.ok((await M.Tenant.findById(ids.tenant1)).kyc.documents.some((d) => String(d.fileId) === String(live._id)), 'the live photo is still on the resident\'s papers')
+
+    // Removing the profile picture brings the live photo back, and still keeps it.
+    await ok('resident1', 'DELETE', '/auth/me/photo')
+    assert.ok((await ok('resident1', 'GET', '/auth/me/photo/info')).updatedAt)
+    assert.ok(await StoredFile.exists({ _id: live._id }))
+  })
+
+  it('lists who a complaint can be assigned to, and only for the right property and organization', async () => {
+    const Complaint = (await import('../src/models/Complaint.js')).default
+    const Property = (await import('../src/models/Property.js')).default
+    const StaffAssignment = (await import('../src/models/StaffAssignment.js')).default
+    const { generateAccessToken } = await import('../src/utils/token.js')
+    const owner = await M.User.findOne({ role: 'BUSINESS_OWNER' })
+    const tenant = await M.Tenant.findOne({ organization: ids.org })
+    const complaint = await Complaint.create({ organization: ids.org, property: ids.property, tenant: tenant._id, room: ids.room, bed: ids.beds[0], createdBy: owner._id, title: 'Tap leaks', description: 'The tap in the room leaks.', category: 'PLUMBING', priority: 'MEDIUM' })
+
+    // A manager of another property, and a staff member and a stopped manager of this one.
+    const other = await Property.create({ organization: ids.org, name: 'Other Place', type: 'PG', address: '1 Road', city: 'Noida', state: 'UP', pincode: '201301', createdBy: owner._id })
+    const away = await M.User.create({ name: 'Zed Other', phone: '9000000881', email: 'zed@livana-v2-e2e.test', role: 'PROPERTY_MANAGER', status: 'ACTIVE', organization: ids.org })
+    await M.PropertyManagerAssignment.create({ manager: away._id, property: other._id, assignedBy: owner._id, status: 'ACTIVE', permissions: ['VIEW_TENANTS'] })
+    const staff = await M.User.create({ name: 'Anil Staff', phone: '9000000882', email: 'anil@livana-v2-e2e.test', role: 'STAFF', status: 'ACTIVE', organization: ids.org })
+    await StaffAssignment.create({ designation: 'Caretaker', staff: staff._id, property: ids.property, assignedBy: owner._id, status: 'ACTIVE', permissions: ['VIEW_COMPLAINTS'] })
+
+    const list = (await call('owner', 'GET', `/complaints/${complaint._id}/assignees`)).assignees
+    const names = list.map((p) => p.name)
+    assert.ok(names.includes('V2 Manager') && names.includes('Anil Staff'))
+    assert.ok(list.some((p) => p.role === 'BUSINESS_OWNER'))
+    assert.ok(!names.includes('Zed Other'), 'a manager of another property is not listed')
+    assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })))
+    assert.equal((await call('manager', 'GET', `/complaints/${complaint._id}/assignees`)).assignees.length, list.length)
+    assert.equal((await call('resident1', 'GET', `/complaints/${complaint._id}/assignees`)).status, 403)
+
+    // The owner can be chosen, and assigning moves the complaint to ASSIGNED.
+    const ownerRow = list.find((p) => p.role === 'BUSINESS_OWNER')
+    assert.equal((await call('owner', 'POST', `/complaints/${complaint._id}/assign`, { assignedTo: String(ownerRow._id) })).status, 200)
+    assert.equal((await Complaint.findById(complaint._id)).status, 'ASSIGNED')
+    // Someone from another property still cannot be assigned.
+    assert.equal((await call('owner', 'POST', `/complaints/${complaint._id}/assign`, { assignedTo: String(away._id) })).status, 403)
+    void generateAccessToken
+  })
 })

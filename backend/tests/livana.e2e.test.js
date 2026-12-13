@@ -1058,11 +1058,14 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     }
     assert.equal((await fileOf('nobody', '/auth/me/photo')).status, 401)
 
-    // A resident: name, email and phone follow onto the resident record, and the picture is kept on both.
-    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: 'Asha Renamed', email: 'asha-new@livana-e2e.test', phone: '9777766665' })).status, 200)
+    // A resident cannot change their name or mobile number (the team sets them, as on the ID). Their email they can.
+    const nameTry = await call('resident', 'PATCH', '/auth/me', { name: 'Asha Renamed' })
+    assert.equal(nameTry.status, 403)
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { phone: '9777766665' })).status, 403)
+    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: residentBefore.name, phone: residentBefore.phone, email: 'asha-new@livana-e2e.test' })).status, 200)
     const syncedTenant = await M.Tenant.findById(ids.tenant)
-    assert.deepEqual([syncedTenant.name, syncedTenant.email, syncedTenant.phone], ['Asha Renamed', 'asha-new@livana-e2e.test', '9777766665'])
-    await call('resident', 'PATCH', '/auth/me', { name: 'Asha Test', email: residentBefore.email, phone: residentBefore.phone })
+    assert.deepEqual([syncedTenant.name, syncedTenant.email, syncedTenant.phone], ['Asha Test', 'asha-new@livana-e2e.test', residentBefore.phone])
+    await call('resident', 'PATCH', '/auth/me', { email: residentBefore.email })
     const stored = await Stored.countDocuments()
     assert.equal((await photo('resident')).status, 201)
     const both = [(await M.User.findOne({ role: 'TENANT', email: 'resident@livana-e2e.test' }).select('+profilePicture')).profilePicture, (await M.Tenant.findById(ids.tenant).select('+profilePicture')).profilePicture]
@@ -1070,7 +1073,8 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     assert.equal(await Stored.countDocuments(), stored, 'the earlier picture is replaced, not piled up')
     assert.equal((await call('resident', 'DELETE', '/auth/me/photo')).status, 200)
     assert.equal(await Stored.countDocuments(), stored - 1)
-    assert.equal((await ok('resident', 'GET', '/auth/me/photo/info')).updatedAt, null)
+    // The resident's own picture is gone; a live photo taken at booking, if there is one, shows again.
+    assert.equal((await M.User.findOne({ role: 'TENANT', email: 'resident@livana-e2e.test' }).select('+profilePicture')).profilePicture?.storage, undefined)
   })
 
   it('gives a resident every manager of their property to call', async () => {

@@ -7,6 +7,7 @@ import {
   updateComplaint,
   deleteComplaint,
   assignComplaint,
+  getAssignees,
   changeComplaintStatus,
 } from '../controllers/complaintController.js'
 
@@ -57,6 +58,14 @@ router.get(
   protect,
   validateParams(complaintIdParamSchema),
   getComplaintById
+)
+
+// Who this complaint can be assigned to
+router.get(
+  '/:complaintId/assignees',
+  protect,
+  validateParams(complaintIdParamSchema),
+  getAssignees
 )
 
 // Update
