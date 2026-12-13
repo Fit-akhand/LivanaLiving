@@ -6,6 +6,7 @@ export const NAV_GROUPS = [
     label: 'Overview',
     items: [
       { to: '/dashboard', label: 'Dashboard', permission: PERMISSIONS.VIEW_DASHBOARD },
+      { to: '/reports', label: 'Reports', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER, ROLES.STAFF] },
     ],
   },
   {
@@ -67,7 +68,6 @@ export const NAV_GROUPS = [
     items: [
       { to: '/documents', label: 'Documents', permission: PERMISSIONS.VIEW_TENANTS },
       { to: '/agreements-ending', label: 'Agreements ending', permission: PERMISSIONS.VIEW_TENANTS },
-      { to: '/reports', label: 'Reports', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER, ROLES.STAFF] },
     ],
   },
   {
