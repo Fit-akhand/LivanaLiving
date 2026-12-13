@@ -42,6 +42,9 @@ export const saveAttendanceSchema = z.object({
   })).min(1).max(500),
 }).strict()
 
+export const registerQuerySchema = z.object({ month: monthText, propertyId: id.optional() })
+export const dueQuerySchema = z.object({ propertyId: id.optional() })
+
 export const monthAttendanceQuerySchema = z.object({ employeeId: id, month: monthText })
 
 export const createAdjustmentSchema = z.object({

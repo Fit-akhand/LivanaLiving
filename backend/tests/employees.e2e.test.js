@@ -125,6 +125,48 @@ describe('Employees, attendance and salaries', { skip: !uri && 'set E2E_MONGO_UR
     assert.ok(lines.some((l) => l.startsWith("Paid Ravi Cook's") && l.endsWith('after taking back ₹4,000 advance.')))
   })
 
+  it('gives a month register that matches the salary slip, and refuses a bad month', async () => {
+    const { previousMonth } = await import('../src/modules/reports/reportRules.js')
+    const last = previousMonth(today.slice(0, 7))
+    const day = (n) => `${last}-${String(n).padStart(2, '0')}`
+    assert.equal((await call('manager', 'GET', '/attendance/register?month=2026-13')).status, 400)
+
+    const before = (await ok('manager', 'GET', `/payroll/due?propertyId=${ids.home}`)).due
+    assert.equal(before.month, last)
+    const { employee } = await ok('manager', 'POST', '/employees', { propertyId: ids.home, name: 'Meena Cleaner', designation: 'Cleaner', payType: 'MONTHLY', salary: 9000, joinDate: day(10), weeklyOff: 0 })
+    const after = (await ok('manager', 'GET', `/payroll/due?propertyId=${ids.home}`)).due
+    assert.equal(after.notCalculated, before.notCalculated + 1, 'joined last month, no salary worked out yet')
+
+    const marks = [[12, 'PRESENT'], [13, 'HALF_DAY'], [14, 'ABSENT'], [15, 'PAID_LEAVE']]
+    for (const [n, status] of marks) await ok('manager', 'PUT', '/attendance', { propertyId: ids.home, date: day(n), entries: [{ employeeId: employee._id, status }] })
+
+    const register = await ok('manager', 'GET', `/attendance/register?month=${last}&propertyId=${ids.home}`)
+    assert.deepEqual([register.month, register.first, register.today], [last, `${last}-01`, today])
+    assert.match(register.last, new RegExp(`^${last}-(28|29|30|31)$`))
+    const row = register.rows.find((r) => r.name === 'Meena Cleaner')
+    assert.equal(row.marks[day(13)], 'HALF_DAY')
+    assert.equal(row.propertyName, ids.homeName)
+    assert.deepEqual([row.designation, row.joinDate, row.leftDate, row.weeklyOff], ['Cleaner', day(10), null, 0])
+
+    // The register's days, counted the way the salary counts them.
+    const count = { PRESENT: 0, HALF_DAY: 0, ABSENT: 0, PAID_LEAVE: 0, WEEKLY_OFF: 0, none: 0 }
+    for (let n = 1; n <= Number(register.last.slice(8)); n++) {
+      if (day(n) < row.joinDate) continue
+      const status = row.marks[day(n)] || (new Date(`${day(n)}T00:00:00`).getDay() === row.weeklyOff ? 'WEEKLY_OFF' : 'none')
+      count[status]++
+    }
+    await ok('manager', 'POST', '/payroll/generate', { month: last, propertyId: ids.home })
+    const { payrolls } = await ok('manager', 'GET', `/payroll?month=${last}&propertyId=${ids.home}`)
+    const slip = payrolls.find((p) => String(p.employee._id) === String(employee._id))
+    assert.deepEqual([count.PRESENT + count.none, count.HALF_DAY, count.ABSENT, count.PAID_LEAVE, count.WEEKLY_OFF], [slip.presentDays, slip.halfDays, slip.absentDays, slip.paidLeaves, slip.weeklyOffs], 'register totals = salary slip')
+
+    const due = (await ok('manager', 'GET', `/payroll/due?propertyId=${ids.home}`)).due
+    assert.equal(due.notCalculated, 0)
+    assert.ok(due.toPay >= 1 && due.toPayAmount >= Math.round(slip.netPay))
+    // Someone who is not allowed to run salaries at the other property gets null there.
+    assert.equal((await ok('manager', 'GET', `/payroll/due?propertyId=${ids.other}`)).due, null)
+  })
+
   it('sends a manager exactly the permissions of their active assignments', async () => {
     const { user } = await ok('manager', 'GET', '/auth/me')
     assert.deepEqual(user.permissions, ['MANAGE_PAYROLL', 'MANAGE_STAFF', 'VIEW_EXPENSES', 'VIEW_STAFF'])
@@ -139,6 +181,7 @@ describe('Employees, attendance and salaries', { skip: !uri && 'set E2E_MONGO_UR
     const refused = await call('manager', 'POST', '/payroll/adjustments', { employeeId: ids.ravi, type: 'ADVANCE', amount: 1000, date: today, method: 'CASH' })
     assert.deepEqual([refused.status, refused.message], [403, 'You are not allowed to handle salaries for this property. Ask the owner.'])
     assert.equal((await call('manager', 'GET', `/payroll?month=${today.slice(0, 7)}&propertyId=${ids.home}`)).status, 403)
+    assert.equal((await ok('manager', 'GET', '/payroll/due')).due, null, 'no permission: null, not an error')
     const { employees } = await ok('manager', 'GET', `/employees?propertyId=${ids.home}`)
     assert.ok(employees.length)
     for (const e of employees) assert.equal('salary' in e, false, 'no salary figure')

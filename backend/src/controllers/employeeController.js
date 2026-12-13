@@ -18,6 +18,7 @@ export const setEmployeeStatus = handle((req) => svc.setEmployeeStatus({ user: r
 
 export const getAttendanceSheet = handle((req) => svc.getAttendanceSheet({ user: req.user, ...req.validatedQuery }).then((sheet) => ({ sheet })))
 export const saveAttendance = handle((req) => svc.saveAttendance({ user: req.user, ...req.body }), { message: 'Attendance saved.' })
+export const getAttendanceRegister = handle((req) => svc.getAttendanceRegister({ user: req.user, ...req.validatedQuery }))
 export const getMonthAttendance = handle((req) => svc.getMonthAttendance({ user: req.user, ...req.validatedQuery }).then((records) => ({ records })))
 
 export const listAdjustments = handle((req) => svc.listAdjustments({ user: req.user, ...req.validatedQuery }).then((adjustments) => ({ adjustments })))
@@ -26,5 +27,6 @@ export const deleteAdjustment = handle((req) => svc.deleteAdjustment({ user: req
 
 export const generatePayroll = handle((req) => svc.generatePayroll({ user: req.user, ...req.body }), { message: 'Salaries calculated.' })
 export const listPayroll = handle((req) => svc.listPayroll({ user: req.user, ...req.validatedQuery }))
+export const getPayrollDue = handle((req) => svc.getPayrollDue({ user: req.user, ...req.validatedQuery }))
 export const getPayroll = handle((req) => svc.getPayroll({ user: req.user, payrollId: req.params.id }).then((payroll) => ({ payroll })))
 export const payPayroll = handle((req) => svc.payPayroll({ user: req.user, payrollId: req.params.id, ...req.body }).then((payroll) => ({ payroll })), { message: 'Salary marked as paid.' })

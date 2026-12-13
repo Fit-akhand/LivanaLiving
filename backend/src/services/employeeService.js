@@ -9,6 +9,8 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { calculatePayroll } from './payrollCalculator.js'
 import { recordChange } from './changeLogService.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { previousMonth } from '../modules/reports/reportRules.js'
+import { daysInMonth } from './payrollCalculator.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
 const id = (value) => String(value?._id || value)
@@ -177,6 +179,30 @@ export const saveAttendance = async ({ user, propertyId, date, entries }) => {
   return { saved: ops.length }
 }
 
+// A month's register: everyone who worked any day of it (including people who have left since) with their marks.
+export const getAttendanceRegister = async ({ user, propertyId, month }) => {
+  const properties = await scopeFor(user, propertyId, 'view')
+  const first = `${month}-01`
+  const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
+  const filter = { organization: user.organization, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }
+  if (properties) filter.property = { $in: properties }
+  const employees = await Employee.find(filter).populate('property', 'name').sort({ name: 1 }).lean()
+  const records = await Attendance.find({ employee: { $in: employees.map((e) => e._id) }, date: { $gte: first, $lte: last } }).select('employee date status').lean()
+  const marks = new Map()
+  for (const r of records) {
+    const key = String(r.employee)
+    if (!marks.has(key)) marks.set(key, {})
+    marks.get(key)[r.date] = r.status
+  }
+  return {
+    month, first, last, today: todayInIndia(),
+    rows: employees.map((e) => ({
+      name: e.name, designation: e.designation, propertyName: e.property?.name || '', joinDate: e.joinDate, leftDate: e.leftDate || null,
+      weeklyOff: e.weeklyOff ?? null, marks: marks.get(String(e._id)) || {},
+    })),
+  }
+}
+
 export const getMonthAttendance = async ({ user, employeeId, month }) => {
   const employee = await Employee.findOne({ _id: employeeId, organization: user.organization })
   if (!employee) throw fail('Employee not found.', 404)
@@ -300,6 +326,32 @@ export const listPayroll = async ({ user, month, propertyId }) => {
     summary: {
       count: rows.length, totalNet: sum(rows), paid: sum(rows.filter((r) => r.status === 'PAID')),
       pending: sum(rows.filter((r) => r.status === 'DRAFT')), advanceRecovered: sum(rows, 'advanceRecovered'),
+    },
+  }
+}
+
+// Last month's salaries for the properties this user runs salaries for. null when they run none (not an error).
+export const getPayrollDue = async ({ user, propertyId }) => {
+  const allowed = await allowedProperties(user, 'payroll')
+  if (allowed !== null && !allowed.length) return { due: null }
+  if (propertyId && allowed !== null && !allowed.includes(String(propertyId))) return { due: null }
+  if (propertyId) await assertAccess(user, propertyId, 'payroll')
+
+  const month = previousMonth(todayInIndia().slice(0, 7))
+  const first = `${month}-01`
+  const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
+  const scope = propertyId ? [String(propertyId)] : allowed
+  const filter = { organization: user.organization, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }
+  if (scope) filter.property = { $in: scope }
+  const employees = await Employee.find(filter).select('_id').lean()
+  const payrolls = await Payroll.find({ employee: { $in: employees.map((e) => e._id) }, month }).select('employee status netPay').lean()
+  const calculated = new Set(payrolls.map((p) => String(p.employee)))
+  const toPay = payrolls.filter((p) => p.status !== 'PAID')
+  return {
+    due: {
+      month, employees: employees.length, paid: payrolls.length - toPay.length, toPay: toPay.length,
+      toPayAmount: Math.round(toPay.reduce((t, p) => t + p.netPay, 0)),
+      notCalculated: employees.filter((e) => !calculated.has(String(e._id))).length,
     },
   }
 }

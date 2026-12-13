@@ -1,6 +1,6 @@
 import { BRAND } from '../../config/brand'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { payrollApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
@@ -12,6 +12,9 @@ import { asArray } from '../../utils/collections'
 import { monthLabel, thisMonth, todayText } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { DateInput } from '../../components/ui/DateInput'
+import { downloadCsv } from '../../utils/csv'
+import { paidLine, SALARY_COLUMNS, salaryRows, whatsappLink } from '../../utils/salaryShare'
+import { MessageCircle } from 'lucide-react'
 
 const Stat = ({ label, value, tone }) => (
   <Card className="p-5">
@@ -23,7 +26,9 @@ const Stat = ({ label, value, tone }) => (
 export function PayrollPage() {
   const qc = useQueryClient()
   const current = usePropertyStore((s) => s.currentPropertyId)
-  const [month, setMonth] = useState(thisMonth())
+  // The dashboard reminder links here with ?month=YYYY-MM.
+  const [search] = useSearchParams()
+  const [month, setMonth] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(search.get('month') || '') ? search.get('month') : thisMonth())
   const [payTarget, setPayTarget] = useState(null)
   const [pay, setPay] = useState({ method: 'BANK_TRANSFER', reference: '', paidOn: todayText() })
   const params = { month, ...(current ? { propertyId: current } : {}) }
@@ -35,7 +40,7 @@ export function PayrollPage() {
     mutationFn: () => payrollApi.generate(params),
     onSuccess: (r) => {
       toast.success(r.locked ? `Calculated. ${r.locked} already paid, left as they are.` : `Salaries for ${monthLabel(month)} calculated.`)
-      qc.invalidateQueries({ queryKey: ['payroll'] })
+      qc.invalidateQueries({ queryKey: ['payroll'] }); qc.invalidateQueries({ queryKey: ['payroll-due'] })
     },
     onError: (e) => toast.error(e.message),
   })
@@ -44,7 +49,7 @@ export function PayrollPage() {
     onSuccess: () => {
       toast.success('Salary marked as paid and added to expenses.')
       setPayTarget(null)
-      qc.invalidateQueries({ queryKey: ['payroll'] })
+      qc.invalidateQueries({ queryKey: ['payroll'] }); qc.invalidateQueries({ queryKey: ['payroll-due'] })
       qc.invalidateQueries({ queryKey: ['expenses'] })
     },
     onError: (e) => toast.error(e.message),
@@ -55,7 +60,12 @@ export function PayrollPage() {
       <PageHeader
         title="Payroll"
         description="Salaries are worked out from attendance, advances, deductions and bonuses."
-        actions={<Button loading={generate.isPending} onClick={() => generate.mutate()}>{rows.length ? 'Recalculate salaries' : 'Calculate salaries'}</Button>}
+        actions={(
+          <div className="flex flex-wrap gap-2">
+            {rows.length ? <Button variant="secondary" onClick={() => downloadCsv(`salaries-${month}`, SALARY_COLUMNS, salaryRows(rows))}>Download (CSV)</Button> : null}
+            <Button loading={generate.isPending} onClick={() => generate.mutate()}>{rows.length ? 'Recalculate salaries' : 'Calculate salaries'}</Button>
+          </div>
+        )}
       />
       <div className="mb-4 max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
@@ -81,6 +91,7 @@ export function PayrollPage() {
             render: (p) => (
               <div className="flex justify-end gap-3 text-sm">
                 <Link to={`/payroll/${p._id}`} className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Slip</Link>
+                {p.status === 'PAID' && p.employee?.phone ? <a href={whatsappLink(p)} target="_blank" rel="noreferrer" className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>WhatsApp</a> : null}
                 {p.status === 'DRAFT' ? <button type="button" className="font-semibold text-brand hover:underline" onClick={(e) => { e.stopPropagation(); setPayTarget(p) }}>Pay</button> : null}
               </div>
             ),
@@ -112,8 +123,6 @@ export function PayrollPage() {
   )
 }
 
-const METHOD_WORDS = { CASH: 'cash', UPI: 'UPI', BANK_TRANSFER: 'bank transfer', OTHER: 'other' }
-
 const Line = ({ label, value, strong, minus }) => (
   <div className={`flex justify-between py-2 ${strong ? 'border-t border-ink-300 text-base font-bold' : 'text-sm'}`}>
     <span>{label}</span>
@@ -133,7 +142,14 @@ export function PayslipPage() {
     <div className="mx-auto max-w-2xl">
       <div className="no-print mb-4 flex justify-between">
         <Link to="/payroll" className="text-sm text-brand hover:underline">← Back to payroll</Link>
-        <Button onClick={() => window.print()}>Print / save as PDF</Button>
+        <div className="flex gap-2">
+          {p.status === 'PAID' ? (
+            <a href={whatsappLink(p)} target="_blank" rel="noreferrer">
+              <Button variant="secondary"><MessageCircle size={15} /> {p.employee?.phone ? 'Send on WhatsApp' : 'Share on WhatsApp'}</Button>
+            </a>
+          ) : null}
+          <Button onClick={() => window.print()}>Print / save as PDF</Button>
+        </div>
       </div>
       <Card className="p-8">
         <div className="flex items-start justify-between border-b border-line pb-5">
@@ -160,7 +176,7 @@ export function PayslipPage() {
           <Line label="Net pay" value={p.netPay} strong />
         </div>
         <p className="mt-5 text-sm text-ink-600">
-          {p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${METHOD_WORDS[p.paymentMethod] || 'other'}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet. This is a draft calculation.'}
+          {p.status === 'PAID' ? paidLine(p) : 'Not paid yet. This is a draft calculation.'}
         </p>
       </Card>
     </div>

@@ -8,7 +8,9 @@ import { Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
-import { daysInMonth, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
+import { daysInMonth, monthLabel, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
+import { downloadCsv } from '../../utils/csv'
+import { registerColumns, registerRows } from '../../utils/salaryShare'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
@@ -327,7 +329,17 @@ export function AttendancePage() {
   })
   const rows = asArray(sheet.data)
 
-  useEffect(() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, r.status]))), [sheet.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  // On someone's weekly off, with nothing saved yet, W is already chosen (and is saved with the sheet).
+  const weekday = new Date(`${date}T00:00:00`).getDay()
+  const offToday = (r) => r.weeklyOff != null && r.weeklyOff === weekday
+  useEffect(() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, r.status || (offToday(r) ? 'WEEKLY_OFF' : null)]))), [sheet.data, date]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const month = date.slice(0, 7)
+  const download = useMutation({
+    mutationFn: () => attendanceApi.register({ month, ...scope }),
+    onSuccess: (register) => downloadCsv(`attendance-${month}`, registerColumns(register.last), registerRows(register)),
+    onError: (e) => toast.error(e.message),
+  })
 
   const save = useMutation({
     mutationFn: () => attendanceApi.save({ ...scope, date, entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] || null })) }),
@@ -345,13 +357,16 @@ export function AttendancePage() {
           {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </Select>
         <DateInput value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
-        <Button variant="secondary" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, 'PRESENT'])))}>Mark everyone present</Button>
+        <Button variant="secondary" disabled={!rows.length} onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, marks[r.employeeId] === 'WEEKLY_OFF' || offToday(r) ? 'WEEKLY_OFF' : 'PRESENT'])))}>Mark everyone present</Button>
       </div>
       {rows.length ? (
         <p className="mb-3 text-sm text-ink-600">
-          {count('PRESENT')} present · {count('ABSENT')} absent · {count('HALF_DAY')} half day · {count('PAID_LEAVE')} on leave · {rows.length - MARKS.reduce((t, [s]) => t + count(s), 0)} not marked
+          {count('PRESENT')} present · {count('ABSENT')} absent · {count('HALF_DAY')} half day · {count('PAID_LEAVE')} on leave · {count('WEEKLY_OFF')} weekly off · {rows.length - MARKS.reduce((t, [s]) => t + count(s), 0)} not marked
         </p>
       ) : null}
+      <div className="mb-3">
+        <Button variant="secondary" size="sm" loading={download.isPending} onClick={() => download.mutate()}>Download {monthLabel(month)} (CSV)</Button>
+      </div>
       <Card className="divide-y divide-line">
         {sheet.isLoading ? <p className="p-5 text-sm text-ink-600">Loading…</p> : null}
         {!sheet.isLoading && !rows.length ? <p className="p-8 text-center text-sm text-ink-400">No one worked on this day. <Link to="/employees" className="text-brand hover:underline">Add employees</Link></p> : null}
