@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cx } from '../../utils/format'
 
@@ -521,8 +522,20 @@ export function Tabs({
   value,
   onChange,
 }) {
+  // On a phone the row scrolls sideways: keep the chosen tab in view, also when a link opens a later tab.
+  const row = useRef(null)
+  useEffect(() => {
+    const strip = row.current
+    const active = strip?.querySelector('[aria-selected="true"]')
+    if (!strip || !active) return
+    const left = active.offsetLeft - strip.offsetLeft
+    if (left < strip.scrollLeft || left + active.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: Math.max(0, left - 16) })
+    }
+  }, [value])
   return (
     <div
+      ref={row}
       className="-mx-1 flex snap-x gap-1 overflow-x-auto border-b border-line px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       role="tablist"
       aria-label="Sections"
