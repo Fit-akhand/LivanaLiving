@@ -437,6 +437,17 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     const preview = await ok('owner', 'GET', `/deposits/tenant/${rohan._id}/preview`)
     assert.equal(preview.depositAmount, 8000)
     assert.equal((await M.Deposit.findOne({ tenant: rohan._id })).adjusted, 2000)
+
+    // The screen reads status, amount and adjusted to decide whether to show the button.
+    const held = await ok('owner', 'GET', `/deposits/tenant/${rohan._id}`)
+    assert.equal(held.deposit?.status ?? held.status, 'HELD')
+
+    // Once nothing is held, the server says so plainly.
+    await M.Deposit.updateOne({ tenant: rohan._id }, { $set: { status: 'SETTLED' } })
+    const none = await call('owner', 'POST', `${path}/from-security`, { amount: 100, note: 'none left' })
+    assert.equal(none.status, 409)
+    assert.match(none.message, /no security held for this resident/)
+    await M.Deposit.updateOne({ tenant: rohan._id }, { $set: { status: 'HELD' } })
   })
 
   it('gives a plain message on a wrong password and never makes the person wait', async () => {
@@ -465,16 +476,34 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     assert.ok((await send()).length > 0)
   })
 
-  it('writes a change log of resident changes for the owner and managers, not residents', async () => {
+  it('writes a change log that only the owner reads, with filters, and records prices, payment details and access', async () => {
     const before = await M.ChangeLog.countDocuments()
     const tenantId = String((await M.Tenant.findOne({ organization: ids.org }))._id)
     assert.equal((await call('manager', 'PUT', `/tenants/${tenantId}`, { name: 'Renamed Resident' })).status, 200)
     assert.equal(await M.ChangeLog.countDocuments(), before + 1)
-    const list = await ok('owner', 'GET', '/changes?area=TENANT')
+    const list = await ok('owner', 'GET', '/change-log?area=RESIDENTS')
     const row = (list.changes || list)[0]
     assert.equal(row.fields[0].field, 'name')
-    assert.equal((await call('manager', 'GET', '/changes')).status, 200, 'a manager sees the log of their properties')
-    assert.equal((await call('resident1', 'GET', '/changes')).status, 403)
+    assert.equal((await call('manager', 'GET', '/change-log')).status, 403, 'only the owner')
+    assert.equal((await call('resident1', 'GET', '/change-log')).status, 403)
+
+    // A price change is recorded under Prices, and the Residents filter leaves it out.
+    await ok('owner', 'PUT', `/pricing/property/${ids.property}`, { monthlyPrice: 12500, deposit: 12000, facilities: ['Wi-Fi'] })
+    const prices = (await ok('owner', 'GET', '/change-log?area=PRICES')).changes
+    assert.match(prices[0].action, /rent ₹12000 to ₹12500/)
+    assert.ok(!(await ok('owner', 'GET', '/change-log?area=RESIDENTS')).changes.some((c) => c.area === 'PRICE'))
+
+    // Payment details: only the names of what changed, never the values.
+    await call('owner', 'POST', `/payment-settings/property/${ids.property}`, { upiId: 'madeup@okbank', accountName: 'Made Up Name' })
+    await call('owner', 'PUT', `/payment-settings/property/${ids.property}`, { upiId: 'other-madeup@okbank' })
+    const pay = (await ok('owner', 'GET', '/change-log?area=PAYMENT_DETAILS')).changes
+    assert.ok(pay.length >= 1, 'a payment-details change is recorded')
+    assert.ok(pay.every((c) => !/okbank/.test(JSON.stringify(c))), 'no UPI ID in the log')
+
+    // Newest first.
+    const all = (await ok('owner', 'GET', '/change-log')).changes
+    for (let i = 1; i < all.length; i += 1) assert.ok(new Date(all[i - 1].createdAt) >= new Date(all[i].createdAt))
+    await ok('owner', 'PUT', `/pricing/property/${ids.property}`, { monthlyPrice: 12000, deposit: 12000, facilities: ['Wi-Fi'] })
   })
 
   it('refuses a transaction number that another person already used, at booking and at move-in', async () => {
@@ -499,7 +528,9 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     const StoredFile = (await import('../src/models/StoredFile.js')).default
     const live = await StoredFile.create({ organization: ids.org, data: PHOTO, mimeType: 'image/png', bytes: PHOTO.length })
     await M.Tenant.updateOne({ _id: ids.tenant1 }, { $push: { 'kyc.documents': { kind: 'PHOTO', storage: 'database', fileId: live._id, mimeType: 'image/png', bytes: PHOTO.length } } })
-    assert.ok((await ok('resident1', 'GET', '/auth/me/photo/info')).updatedAt)
+    const shown = await ok('resident1', 'GET', '/auth/me/photo/info')
+    assert.ok(shown.updatedAt)
+    assert.equal(shown.isLivePhoto, true)
 
     const form = new FormData()
     form.append('kind', 'PICTURE')
@@ -508,10 +539,15 @@ describe('Livana Living v2 updates', { skip: !uri && 'set E2E_MONGO_URI to run' 
     assert.equal(up.status, 201)
     assert.ok(await StoredFile.exists({ _id: live._id }), 'the live photo is still stored')
     assert.ok((await M.Tenant.findById(ids.tenant1)).kyc.documents.some((d) => String(d.fileId) === String(live._id)), 'the live photo is still on the resident\'s papers')
+    const ownShown = await ok('resident1', 'GET', '/auth/me/photo/info')
+    assert.equal(ownShown.isLivePhoto, false)
+    assert.equal(ownShown.own, true)
 
     // Removing the profile picture brings the live photo back, and still keeps it.
     await ok('resident1', 'DELETE', '/auth/me/photo')
-    assert.ok((await ok('resident1', 'GET', '/auth/me/photo/info')).updatedAt)
+    const back = await ok('resident1', 'GET', '/auth/me/photo/info')
+    assert.ok(back.updatedAt)
+    assert.equal(back.isLivePhoto, true)
     assert.ok(await StoredFile.exists({ _id: live._id }))
   })
 

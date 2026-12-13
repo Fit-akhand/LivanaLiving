@@ -1058,14 +1058,15 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     }
     assert.equal((await fileOf('nobody', '/auth/me/photo')).status, 401)
 
-    // A resident cannot change their name or mobile number (the team sets them, as on the ID). Their email they can.
+    // A resident cannot change their own profile: the team writes the name and number from the ID.
     const nameTry = await call('resident', 'PATCH', '/auth/me', { name: 'Asha Renamed' })
     assert.equal(nameTry.status, 403)
-    assert.equal((await call('resident', 'PATCH', '/auth/me', { phone: '9777766665' })).status, 403)
-    assert.equal((await call('resident', 'PATCH', '/auth/me', { name: residentBefore.name, phone: residentBefore.phone, email: 'asha-new@livana-e2e.test' })).status, 200)
-    const syncedTenant = await M.Tenant.findById(ids.tenant)
-    assert.deepEqual([syncedTenant.name, syncedTenant.email, syncedTenant.phone], ['Asha Test', 'asha-new@livana-e2e.test', residentBefore.phone])
-    await call('resident', 'PATCH', '/auth/me', { email: residentBefore.email })
+    assert.match(nameTry.message, /taken from your ID/)
+    assert.ok((await call('resident', 'PATCH', '/auth/me', { phone: '123456' })).status >= 400)
+    assert.ok((await call('resident', 'PATCH', '/auth/me', { phone: '9777766665' })).status >= 400)
+    const unchanged = await M.Tenant.findById(ids.tenant)
+    const unchangedUser = await M.User.findById(residentBefore._id)
+    assert.deepEqual([unchanged.name, unchanged.phone, unchangedUser.name, unchangedUser.phone], ['Asha Test', residentBefore.phone, residentBefore.name, residentBefore.phone])
     const stored = await Stored.countDocuments()
     assert.equal((await photo('resident')).status, 201)
     const both = [(await M.User.findOne({ role: 'TENANT', email: 'resident@livana-e2e.test' }).select('+profilePicture')).profilePicture, (await M.Tenant.findById(ids.tenant).select('+profilePicture')).profilePicture]

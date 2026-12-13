@@ -317,7 +317,7 @@ export const addExistingResident = async ({ user, data }) => {
     }
   }
 
-  await recordChange({ user, area: 'TENANT', property: bed.property, action: `${name} added as an existing resident (room ${room.roomNumber}, bed ${bed.bedNumber}), rent ₹${data.monthlyRent} a month` })
+  await recordChange({ user, area: 'TENANT', property: bed.property, room: room.roomNumber, action: `${name} added as an existing resident (room ${room.roomNumber}, bed ${bed.bedNumber}), rent ₹${data.monthlyRent} a month` })
 
   let advanceSaved = 0
   let advanceNote = null

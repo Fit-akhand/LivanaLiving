@@ -1,51 +1,79 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { changeLogApi, propertyApi } from '../../services/apis'
-import { PageHeader, Select } from '../../components/ui'
+import { Card, EmptyState, ErrorState, FilterPills, PageHeader, Select, TableSkeleton } from '../../components/ui'
 import { formatDateTime } from '../../utils/format'
 
-const AREAS = { '': 'Everything', TENANT: 'Residents', ROOM: 'Rooms', RENT: 'Rent', SECURITY: 'Security deposit' }
+// The filters match the server's groups. "Everything" is no filter.
+const FILTERS = [
+  { value: '', label: 'Everything' },
+  { value: 'RESIDENTS', label: 'Residents' },
+  { value: 'RENT', label: 'Rent' },
+  { value: 'PRICES', label: 'Prices' },
+  { value: 'PAYMENT_DETAILS', label: 'Payment details' },
+  { value: 'ACCESS', label: 'Maintenance access' },
+]
+const BADGES = {
+  TENANT: 'Resident', ROOM: 'Room', RENT: 'Rent', SECURITY: 'Security', PRICE: 'Price',
+  PAYMENT_DETAILS: 'Payment details', ACCESS: 'Maintenance access', OTHER: 'Other',
+}
 const LABELS = {
   name: 'Name', phone: 'Mobile', email: 'Email', gender: 'Gender', address: 'Address', monthlyRent: 'Monthly rent', dueDay: 'Due day',
   roomNumber: 'Room number', floor: 'Floor', type: 'Type', capacity: 'Capacity', status: 'Status',
-  rentAdjusted: 'Taken for rent', forfeited: 'Forfeited', refundAmount: 'Refundable',
+  rentAdjusted: 'Adjusted against rent', forfeited: 'Forfeited', refundAmount: 'Refunded',
 }
-const show = (v) => (v === null || v === undefined || v === '' ? 'empty' : String(v))
+const MONEY = new Set(['monthlyRent', 'rentAdjusted', 'forfeited', 'refundAmount'])
+const show = (field, v) => (v === null || v === undefined || v === '' ? 'empty' : MONEY.has(field) ? `₹${Math.round(Number(v)).toLocaleString('en-IN')}` : String(v))
 
-// The owner's list of who changed what. Newest first.
+// The owner's record of who changed what. Newest first.
 export function ChangeLogPage() {
   const [area, setArea] = useState('')
   const [propertyId, setPropertyId] = useState('')
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
-  const query = useQuery({ queryKey: ['change-log', area, propertyId], queryFn: () => changeLogApi.list({ ...(area ? { area } : {}), ...(propertyId ? { propertyId } : {}), limit: 100 }) })
+  const query = useQuery({
+    queryKey: ['change-log', area, propertyId],
+    queryFn: () => changeLogApi.list({ ...(area ? { area } : {}), ...(propertyId ? { propertyId } : {}), limit: 200 }),
+  })
   const rows = Array.isArray(query.data) ? query.data : []
+  const propertyList = Array.isArray(properties.data) ? properties.data : []
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader title="Change log" description="Who changed what, newest first." />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Show">
-          {Object.entries(AREAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </Select>
-        <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property">
-          <option value="">All properties</option>
-          {(Array.isArray(properties.data) ? properties.data : []).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-        </Select>
+      <div className="mb-4 grid gap-3">
+        <FilterPills label="Show" options={FILTERS} value={area} onChange={setArea} />
+        {propertyList.length > 1 ? (
+          <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" className="sm:max-w-xs">
+            <option value="">All properties</option>
+            {propertyList.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+          </Select>
+        ) : null}
       </div>
-      {query.isError ? <p className="text-sm text-danger">{query.error.message}</p> : null}
-      {query.isLoading ? <p className="text-sm text-ink-500">Loading…</p> : null}
-      {query.data && !rows.length ? <p className="text-sm text-ink-500">Nothing has been changed yet.</p> : null}
-      <ul className="divide-y divide-line">
-        {rows.map((c) => (
-          <li key={c._id} className="py-3 text-sm">
-            <p className="font-medium text-ink-950">{c.action}{c.subject ? ` · ${c.subject}` : ''}</p>
-            <p className="text-xs text-ink-500">{c.byName || 'Someone'} · {formatDateTime(c.createdAt)}{c.property?.name ? ` · ${c.property.name}` : ''}</p>
-            {c.fields?.length ? <ul className="mt-1 grid gap-0.5 text-ink-700">
-              {c.fields.map((f) => <li key={f.field}>{LABELS[f.field] || f.field}: {c.area === 'SECURITY' ? `₹${Number(f.to).toLocaleString('en-IN')}` : `${show(f.from)} → ${show(f.to)}`}</li>)}
-            </ul> : null}
-          </li>
-        ))}
-      </ul>
+      {query.isError ? <ErrorState message={query.error.message} onRetry={() => query.refetch()} /> : null}
+      {query.isLoading ? <TableSkeleton rows={6} /> : null}
+      {query.isSuccess && !rows.length ? <EmptyState title="Nothing here yet" description="Changes will show here as soon as someone makes one." /> : null}
+      {rows.length ? (
+        <Card className="divide-y divide-line">
+          {rows.map((c) => (
+            <div key={c._id} className="grid gap-1 p-4 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 flex-1 font-medium text-ink-950">{c.action}</p>
+                <span className="shrink-0 rounded-full bg-ink-100 px-2.5 py-0.5 text-xs font-medium text-ink-700">{BADGES[c.area] || c.area}</span>
+              </div>
+              <p className="text-xs text-ink-500">
+                {[c.property?.name, c.room ? `Room ${c.room}` : null, c.byName || 'Someone', formatDateTime(c.createdAt)].filter(Boolean).join(' · ')}
+              </p>
+              {c.fields?.length ? (
+                <ul className="mt-1 grid gap-0.5 text-ink-700">
+                  {c.fields.map((f) => (
+                    <li key={f.field}>{LABELS[f.field] || f.field}: {c.area === 'SECURITY' ? show(f.field, f.to) : `${show(f.field, f.from)} → ${show(f.field, f.to)}`}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ))}
+        </Card>
+      ) : null}
     </div>
   )
 }

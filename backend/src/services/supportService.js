@@ -1,3 +1,4 @@
+import { recordChange } from './changeLogService.js'
 import jwt from 'jsonwebtoken'
 
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
@@ -85,5 +86,6 @@ export const setAccess = async (user, id, enabled) => {
   // Switching off ends every sign-in at once.
   if (!enabled) account.tokenVersion += 1
   await account.save()
+  await recordChange({ user, area: 'ACCESS', action: `Maintenance access ${enabled ? 'turned on' : 'turned off'} for ${account.name}.` })
   return getAccess(user)
 }

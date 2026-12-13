@@ -34,7 +34,9 @@ export const photoInfo = async (user) => {
   const own = await mine(user)
   const picture = current(own)
   const ownPicture = Boolean(own.doc.profilePicture?.storage || own.tenant?.profilePicture?.storage)
-  return { updatedAt: picture ? picture.uploadedAt || own.doc.profilePictureAt || new Date(0) : null, own: ownPicture }
+  // The photo taken at booking stands in while the resident has no picture of their own.
+  const isLivePhoto = Boolean(picture) && !ownPicture
+  return { updatedAt: picture ? picture.uploadedAt || own.doc.profilePictureAt || new Date(0) : null, own: ownPicture, isLivePhoto }
 }
 
 export const findPhoto = async (user) => {
@@ -79,14 +81,10 @@ export const updateMyProfile = async (user, { name, phone, email } = {}) => {
   const currentDoc = await User.findById(user._id)
   if (!currentDoc) throw createError('Account not found.', 404)
 
-  // A resident's name is written as on their ID and their mobile number is checked by the property team, so only the
-  // team changes them. (There is no OTP, so a number a resident types cannot be trusted.)
+  // A resident's name and mobile number are written by the property team from their ID. There is no OTP, so a
+  // number a resident types cannot be trusted: residents cannot change their own profile here at all.
   if (currentDoc.role === 'TENANT') {
-    const sameName = name === undefined || String(name).trim().replace(/\s+/g, ' ') === currentDoc.name
-    const samePhone = phone === undefined || String(phone).trim().replace(/[\s-]/g, '') === currentDoc.phone
-    if (!sameName || !samePhone) throw createError('Your name and mobile number are set by your property team, as on your ID. Please ask your manager to change them.', 403)
-    name = undefined
-    phone = undefined
+    throw createError('Your name and mobile number are taken from your ID. Ask the property team to change them.', 403)
   }
 
   const setFields = {}

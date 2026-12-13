@@ -7,7 +7,9 @@ const changeLogSchema = new mongoose.Schema(
   {
     organization: { type: ObjectId, ref: 'Organization', required: true },
     property: { type: ObjectId, ref: 'Property', default: null },
-    area: { type: String, enum: ['TENANT', 'ROOM', 'RENT', 'SECURITY', 'OTHER'], required: true },
+    // PRICE: listed prices. PAYMENT_DETAILS: where residents pay (never the values themselves). ACCESS: maintenance access.
+    area: { type: String, enum: ['TENANT', 'ROOM', 'RENT', 'SECURITY', 'PRICE', 'PAYMENT_DETAILS', 'ACCESS', 'OTHER'], required: true },
+    room: { type: String, default: null, maxlength: 50 },
     action: { type: String, required: true, maxlength: 200 },
     subject: { type: String, default: null, maxlength: 200 },
     fields: { type: [{ _id: false, field: String, from: Mixed, to: Mixed }], default: [] },

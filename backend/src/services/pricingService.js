@@ -1,4 +1,5 @@
 import Allocation from '../models/Allocation.js'
+import { recordChange } from './changeLogService.js'
 import PriceChange from '../models/PriceChange.js'
 import Property from '../models/Property.js'
 import RentPlan from '../models/RentPlan.js'
@@ -61,6 +62,16 @@ export const getPricing = async ({ user, propertyId }) => {
   }
 }
 
+// "rent ₹8000 to ₹9000, security ₹8000 to ₹9000" for the change log; facilities are only named.
+const priceText = (before, after) => {
+  const money = (v) => (v === null || v === undefined ? 'none' : `₹${v}`)
+  const parts = []
+  if ((before?.monthlyPrice ?? null) !== (after.monthlyPrice ?? null)) parts.push(`rent ${money(before?.monthlyPrice)} to ${money(after.monthlyPrice)}`)
+  if ((before?.deposit ?? null) !== (after.deposit ?? null)) parts.push(`security ${money(before?.deposit)} to ${money(after.deposit)}`)
+  if (JSON.stringify(before?.facilities || []) !== JSON.stringify(after.facilities || [])) parts.push('facilities')
+  return parts.length ? `: ${parts.join(', ')}` : ''
+}
+
 const nextOffer = (data) => ({
   monthlyPrice: data.monthlyPrice || null,
   deposit: data.deposit ?? null,
@@ -80,6 +91,7 @@ export const savePropertyOffer = async ({ user, propertyId, data }) => {
   if (change) {
     await Property.updateOne({ _id: property._id }, { $set: { offer: after } })
     await record(user, { property: property._id, kind: 'PROPERTY', ...change })
+    await recordChange({ user, area: 'PRICE', property: property._id, action: `Price for ${property.name} changed${priceText(stored(property.offer), after)}.` })
   }
   return getPricing({ user, propertyId })
 }
@@ -93,6 +105,7 @@ export const saveRoomOffer = async ({ user, roomId, data }) => {
   if (change) {
     await Room.updateOne({ _id: room._id }, { $set: { offer: after } })
     await record(user, { property: room.property, room: room._id, roomNumber: room.roomNumber, kind: 'ROOM', ...change })
+    await recordChange({ user, area: 'PRICE', property: room.property, room: room.roomNumber, action: `Price for room ${room.roomNumber} changed${priceText(stored(room.offer), after)}.` })
   }
   return getPricing({ user, propertyId: room.property })
 }
@@ -151,6 +164,7 @@ export const applyRentChange = async ({ user, propertyId, changes }) => {
       property: propertyId, kind: 'RESIDENT_RENT', tenant: row.tenantId, tenantName: row.name, roomNumber: row.roomNumber,
       before: { monthlyRent: row.currentRent }, after: { monthlyRent: row.listedPrice },
     })
+    await recordChange({ user, area: 'RENT', property: propertyId, room: row.roomNumber, subject: row.name, action: `${row.name}'s rent moved to the listed price: ₹${row.currentRent} to ₹${row.listedPrice} a month.` })
   }
   return { changed: chosen.length, residents: await residentsOnOtherRent({ user, propertyId }) }
 }

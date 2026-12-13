@@ -7,7 +7,7 @@ import { Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select,
 import { ALL_BEDS, BedPicker } from '../../components/money/BedPicker'
 import { noReferral, referralBody, referralFrom, ReferralFields } from '../../components/referral/ReferralFields'
 import { ReferralList } from '../../components/referral/ReferralList'
-import { Modal } from '../../components/modals/Modal'
+import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
@@ -160,10 +160,11 @@ function DetailModal({ id, onClose, onDone, editable }) {
   })
   const remove = useMutation({
     mutationFn: () => enquiryApi.remove(id),
-    onSuccess: () => { qc.removeQueries({ queryKey: ['enquiry', id] }); onDone(); onClose(); toast.success('Lead deleted.') },
+    onSuccess: () => { qc.removeQueries({ queryKey: ['enquiry', id] }); setRemoving(false); onDone(); onClose(); toast.success('Enquiry removed.') },
     onError: (err) => toast.error(err.message),
   })
-  const canRemove = can(useAuthStore.getState().user, PERMISSIONS.REMOVE_BOOKINGS)
+  const canRemove = can(useAuthStore.getState().user, PERMISSIONS.MANAGE_BOOKINGS)
+  const [removing, setRemoving] = useState(false)
   const e = query.data
   const digits = String(e?.phone || '').replace(/\D/g, '')
   const openBooking = e?.booking && ['PENDING', 'CONFIRMED'].includes(e.booking.status)
@@ -201,9 +202,20 @@ function DetailModal({ id, onClose, onDone, editable }) {
           {closing ? <LostReason saving={update.isPending} onCancel={() => setClosing(false)} onSave={(lostReason) => update.mutate({ status: 'LOST', lostReason })} /> : null}
           {e.status === 'LOST' && e.lostReason ? <p className="text-sm text-ink-700"><strong>Not joining:</strong> {e.lostReason}</p> : null}
           <LeadReferral enquiry={e} editable={editable} saving={update.isPending} onSave={(referral, close) => update.mutate({ referral }, { onSuccess: close })} />
-          {canRemove && !openBooking && e.status !== 'CONVERTED' ? (
-            <div className="flex justify-end"><Button type="button" size="sm" variant="danger" loading={remove.isPending} onClick={() => { if (window.confirm(`Delete the lead for ${e.name}? This cannot be undone.`)) remove.mutate() }}>Delete this lead</Button></div>
+          {canRemove && !openBooking && !e.tenant && !['BOOKED', 'CONVERTED'].includes(e.status) ? (
+            <div className="flex justify-end"><Button type="button" size="sm" variant="danger" onClick={() => setRemoving(true)}>Remove</Button></div>
           ) : null}
+          <ConfirmDialog
+            open={removing}
+            title="Remove this enquiry?"
+            description={`${e.name} will no longer show in enquiries, counts or reports.`}
+            cancelLabel="No"
+            confirmLabel="Yes, remove"
+            danger
+            loading={remove.isPending}
+            onClose={() => setRemoving(false)}
+            onConfirm={() => remove.mutate()}
+          />
           <Visits enquiry={e} editable={editable} onSaved={saved} />
           <div className="grid gap-2">
             <h3 className="font-semibold text-ink-950">Notes</h3>

@@ -587,6 +587,6 @@ export const shiftAllocation = async ({
   } finally {
     await session.endSession()
   }
-  await recordChange({ user, area: 'TENANT', property: current.property, action: `${tenant.name} shifted to room ${room.roomNumber}, bed ${bed.bedNumber}` })
+  await recordChange({ user, area: 'TENANT', property: current.property, room: room.roomNumber, action: `${tenant.name} moved to room ${room.roomNumber}, bed ${bed.bedNumber}` })
   return { allocation: created, room: { _id: room._id, roomNumber: room.roomNumber }, bed: { _id: bed._id, bedNumber: bed.bedNumber } }
 }

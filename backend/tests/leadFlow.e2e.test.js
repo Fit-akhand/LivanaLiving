@@ -408,15 +408,40 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal(done.advanceSaved, 16000)
     const advance = await mongoose.models.Advance.findOne({ tenant: done.tenantId })
     assert.deepEqual([advance.amount, advance.reference], [16000, '433100000777'])
+    // Tagged for the month after the move-in month.
+    const [y, m] = today.slice(0, 7).split('-').map(Number)
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+    assert.equal(advance.forMonth, next)
+    assert.equal(done.advanceNote, null)
   })
 
-  it('lets a lead added by mistake be deleted, but keeps one that moved in', async () => {
+  it('removes an enquiry added by mistake (kept in the database, left out everywhere), but keeps one that booked or moved in', async () => {
     const lead = await ok('owner', 'POST', '/enquiries', { propertyId: ids.property, name: 'Wrong Lead', phone: '9000045811', source: 'WALK_IN' })
+    const before = await ok('owner', 'GET', `/enquiries?propertyId=${ids.property}`)
+    assert.ok(before.enquiries.some((x) => String(x._id) === String(lead._id)))
+
     assert.equal((await call('owner', 'DELETE', `/enquiries/${lead._id}`)).status, 200)
     assert.equal((await call('owner', 'GET', `/enquiries/${lead._id}`)).status, 404)
-    const kept = await ok('owner', 'POST', '/enquiries', { propertyId: ids.property, name: 'Kept Lead', phone: '9000045812', source: 'WALK_IN' })
-    await mongoose.models.Enquiry.updateOne({ _id: kept._id }, { status: 'CONVERTED' })
-    assert.equal((await call('owner', 'DELETE', `/enquiries/${kept._id}`)).status, 409)
+    assert.equal((await call('owner', 'DELETE', `/enquiries/${lead._id}`)).status, 404, 'removing twice')
+
+    const after = await ok('owner', 'GET', `/enquiries?propertyId=${ids.property}`)
+    assert.ok(!after.enquiries.some((x) => String(x._id) === String(lead._id)), 'left out of the list')
+    const total = (counts) => Object.values(counts || {}).reduce((a, b) => a + Number(b || 0), 0)
+    assert.equal(total(after.counts), total(before.counts) - 1, 'left out of the counts')
+
+    // Kept in the database, and the change log says so.
+    const stored = await mongoose.models.Enquiry.findOne({ _id: lead._id }).setOptions({ withDeleted: true })
+    assert.ok(stored?.deletedAt)
+    assert.ok(await mongoose.models.ChangeLog.exists({ action: 'Removed the enquiry of Wrong Lead.' }))
+
+    // The same person can enquire again: the removed one does not count as a duplicate.
+    assert.ok((await ok('owner', 'POST', '/enquiries', { propertyId: ids.property, name: 'Wrong Lead', phone: '9000045811', source: 'WALK_IN' }))._id)
+
+    for (const status of ['CONVERTED', 'BOOKED']) {
+      const kept = await ok('owner', 'POST', '/enquiries', { propertyId: ids.property, name: `Kept ${status}`, phone: status === 'BOOKED' ? '9000045813' : '9000045812', source: 'WALK_IN' })
+      await mongoose.models.Enquiry.updateOne({ _id: kept._id }, { status })
+      assert.equal((await call('owner', 'DELETE', `/enquiries/${kept._id}`)).status, 409)
+    }
   })
 
   it('needs to know who referred a referral', async () => {

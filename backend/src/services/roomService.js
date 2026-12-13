@@ -450,7 +450,7 @@ export const updateRoom = async ({
   }
 
   await room.save()
-  await recordChange({ user, area: 'ROOM', action: 'Room changed', subject: `Room ${room.roomNumber}`, property: room.property, fields: diffFields(before, room, UPDATABLE_ROOM_FIELDS) })
+  await recordChange({ user, area: 'ROOM', action: 'Room changed', subject: `Room ${room.roomNumber}`, room: room.roomNumber, property: room.property, fields: diffFields(before, room, UPDATABLE_ROOM_FIELDS) })
 
   return room
 }

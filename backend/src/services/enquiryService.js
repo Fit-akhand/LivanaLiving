@@ -86,14 +86,21 @@ export const createEnquiry = async ({ user, data }) => {
 
 // Removes a lead that was added by mistake or twice. A lead that has a booking, moved in, or has had reward money
 // is kept as a record.
+// Removing an enquiry keeps it in the database (deletedAt) but leaves it out of every list, count and report.
+// Someone who booked or moved in is kept as a record.
 export const deleteEnquiry = async ({ user, id }) => {
-  const enquiry = await loadEnquiry(user, id, PERMISSIONS.REMOVE_BOOKINGS)
-  if (enquiry.status === 'CONVERTED' || enquiry.tenant) throw createError('This person moved in, so the lead is kept as a record.', 409)
-  if (enquiry.booking && (await Booking.exists({ _id: enquiry.booking }))) throw createError('This lead has a booking. Delete or cancel the booking first.', 409)
-  if (enquiry.referral?.applied > 0 || enquiry.referral?.history?.length) throw createError('A reward was given for this lead, so it is kept as a record.', 409)
-  await enquiry.deleteOne()
-  await recordChange({ user, area: 'OTHER', property: enquiry.property, action: `Lead ${enquiry.name} deleted` })
-  return { deleted: true }
+  const enquiry = await loadEnquiry(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  if (['BOOKED', 'CONVERTED'].includes(enquiry.status) || enquiry.tenant) throw createError('This person has booked or moved in, so the enquiry is kept as a record.', 409)
+  if (enquiry.booking && (await Booking.exists({ _id: enquiry.booking }))) throw createError('This enquiry has a booking. Cancel or delete the booking first.', 409)
+  if (enquiry.referral?.applied > 0 || enquiry.referral?.history?.length) throw createError('A reward was given for this enquiry, so it is kept as a record.', 409)
+  const removed = await Enquiry.findOneAndUpdate(
+    { _id: enquiry._id, organization: user.organization },
+    { $set: { deletedAt: new Date(), deletedBy: user._id } },
+    { returnDocument: 'after' },
+  )
+  if (!removed) throw createError('Enquiry not found.', 404)
+  await recordChange({ user, area: 'OTHER', property: enquiry.property, action: `Removed the enquiry of ${enquiry.name}.` })
+  return { removed: true }
 }
 
 export const updateEnquiry = async ({ user, id, data }) => {

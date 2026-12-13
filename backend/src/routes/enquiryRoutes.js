@@ -62,7 +62,7 @@ router.post('/:id/referral/pay', validateParams(idParam()), validate(z.object({ 
   { message: 'Reward marked as paid.' }
 ))
 
-router.delete('/:id', validateParams(idParam()), handle((req) => deleteEnquiry({ user: req.user, id: req.params.id }), { message: 'Lead deleted.' }))
+router.delete('/:id', validateParams(idParam()), handle((req) => deleteEnquiry({ user: req.user, id: req.params.id }), { message: 'Enquiry removed.' }))
 
 router.get('/:id', validateParams(idParam()), handle((req) => getEnquiry({ user: req.user, id: req.params.id })))
 

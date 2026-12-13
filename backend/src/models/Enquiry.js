@@ -80,9 +80,24 @@ const enquirySchema = new mongoose.Schema(
     booking: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null },
     tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // Set when the team removes the enquiry. A removed enquiry is kept in the database but left out everywhere.
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true }
 )
+
+// Every read and update skips removed enquiries: lists, counts, the dashboard, reports, duplicate checks, booking
+// lookups and referrals. Pass the query option { withDeleted: true } to reach one on purpose.
+const QUERY_HOOKS = ['find', 'findOne', 'countDocuments', 'findOneAndUpdate', 'updateOne', 'updateMany', 'distinct']
+enquirySchema.pre(QUERY_HOOKS, function skipRemoved() {
+  if (this.getOptions().withDeleted) return
+  if (!Object.prototype.hasOwnProperty.call(this.getFilter(), 'deletedAt')) this.where({ deletedAt: null })
+})
+enquirySchema.pre('aggregate', function skipRemovedInAggregate() {
+  if (this.options?.withDeleted) return
+  this.pipeline().unshift({ $match: { deletedAt: null } })
+})
 
 enquirySchema.index({ organization: 1, status: 1, createdAt: -1 })
 

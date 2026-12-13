@@ -9,6 +9,7 @@ import { nextReceiptNumber } from './receiptNumber.js'
 import { useAdvances } from './advanceService.js'
 import { isPhoto } from '../utils/photoCheck.js'
 import { deleteKycFile, saveKycFile } from './kycStorage.js'
+import { recordChange } from './changeLogService.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
 const pad = (n) => String(n).padStart(2, '0')
@@ -213,5 +214,20 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
     settledBy: user._id,
   }
   await deposit.save()
+  const parts = [
+    result.rentAdjusted ? `₹${result.rentAdjusted} adjusted against rent` : null,
+    result.forfeited ? `₹${result.forfeited} forfeited` : null,
+    result.deductionsTotal ? `₹${result.deductionsTotal} deducted` : null,
+    result.refundAmount ? `₹${result.refundAmount} refunded` : null,
+  ].filter(Boolean)
+  await recordChange({
+    user, area: 'SECURITY', property: tenant.property, subject: tenant.name,
+    action: `Security of ${tenant.name} settled${parts.length ? `: ${parts.join(', ')}` : ''}.`,
+    fields: [
+      { field: 'rentAdjusted', from: null, to: result.rentAdjusted || 0 },
+      { field: 'forfeited', from: null, to: result.forfeited || 0 },
+      { field: 'refundAmount', from: null, to: result.refundAmount || 0 },
+    ],
+  })
   return deposit
 }

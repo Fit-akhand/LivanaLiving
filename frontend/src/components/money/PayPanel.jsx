@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { paymentApi } from '../../services/apis'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { depositApi, paymentApi } from '../../services/apis'
 import { Button, Field, Input, Select } from '../ui'
 import { DateInput } from '../ui/DateInput'
 import { toast } from '../../store/toastStore'
@@ -17,7 +17,16 @@ const dueAmount = (d) => String(d.balance - d.waiting > 0 ? d.balance - d.waitin
 export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onAction }) {
   const user = useAuthStore((s) => s.user)
   const canEditDue = can(user, PERMISSIONS.EDIT_DUES)
-  const canFromSecurity = ['BUSINESS_OWNER', 'PROPERTY_MANAGER'].includes(user?.role)
+  const mayUseSecurity = ['BUSINESS_OWNER', 'PROPERTY_MANAGER'].includes(user?.role)
+  // "Adjust from security" only shows while the resident's security is held and some of it is left.
+  const deposit = useQuery({
+    queryKey: ['deposit', first.tenantId],
+    queryFn: () => depositApi.forTenant(first.tenantId),
+    enabled: mayUseSecurity && Boolean(first.tenantId),
+    retry: false,
+  })
+  const securityLeft = deposit.data?.status === 'HELD' ? Math.max(0, Number(deposit.data.amount || 0) - Number(deposit.data.adjusted || 0)) : 0
+  const canFromSecurity = mayUseSecurity && securityLeft > 0
 
   // The month this money pays: any open bill of this resident, not only the oldest.
   const [dueId, setDueId] = useState(first.rentDueId)
@@ -146,7 +155,7 @@ export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onActio
             </Button>
           ) : null}
           {canFromSecurity ? (
-            <Button size="sm" variant="secondary" onClick={() => onAction('security', due)}>
+            <Button size="sm" variant="secondary" onClick={() => onAction('security', { ...due, securityLeft })}>
               Adjust from security
             </Button>
           ) : null}

@@ -558,5 +558,5 @@ export const publicGuestApi = {
 }
 
 export const changeLogApi = {
-  list: (params = {}) => getList('/changes', params, 'changes'),
+  list: (params = {}) => getList('/change-log', params, 'changes'),
 }

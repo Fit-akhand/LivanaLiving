@@ -12,9 +12,10 @@ const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 export function DueActions({ mode, due, onBack, onDone }) {
   const [kind, setKind] = useState('DISCOUNT')
   const [direction, setDirection] = useState('LESS')
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
   const security = mode === 'security'
+  // From the security: start with the smaller of what is left on the bill and what security is left.
+  const [amount, setAmount] = useState(() => (security ? String(Math.max(0, Math.min(Number(due.balance) || 0, Number(due.securityLeft) || 0))) : ''))
+  const [note, setNote] = useState('')
   const save = useMutation({
     mutationFn: () => security
       ? paymentApi.fromSecurity(due.rentDueId, { amount: Number(amount), note: note.trim() })
@@ -26,6 +27,7 @@ export function DueActions({ mode, due, onBack, onDone }) {
     <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
       <p className="rounded-xl bg-ink-50 p-3 text-sm text-ink-800"><strong>{due.name}</strong> · {monthLabel(due.billingMonth)} · {formatINR(due.balance)} pending</p>
       <h3 className="font-semibold text-ink-950">{security ? 'Adjust from security' : 'Adjustment or discount'}</h3>
+      {security ? <p className="text-sm text-ink-700">{formatINR(Number(due.securityLeft) || 0)} security in hand</p> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {security ? null : (
           <Field label="What"><Select value={kind} onChange={(e) => setKind(e.target.value)}><option value="DISCOUNT">Discount</option><option value="ADJUSTMENT">Adjustment</option></Select></Field>

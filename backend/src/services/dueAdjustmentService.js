@@ -68,7 +68,12 @@ export const adjustFromSecurity = async ({ user, dueId, amount, note }) => {
         { $inc: { adjusted: amount } },
         { returnDocument: 'after', session },
       )
-      if (!deposit) throw createError('There is not enough security held for this.', 409)
+      if (!deposit) {
+        const held = await Deposit.findOne({ organization: due.organization, tenant: due.tenant, status: 'HELD' }).session(session).lean()
+        const left = held ? Number(held.amount || 0) - Number(held.adjusted || 0) : 0
+        if (left <= 0) throw createError('There is no security held for this resident.', 409)
+        throw createError(`Only ${rupees(left)} of the security is left.`, 409)
+      }
 
       const [payment] = await Payment.create([{
         organization: due.organization, property: due.property, tenant: due.tenant, rentDue: due._id, amount,

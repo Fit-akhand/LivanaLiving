@@ -5,6 +5,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import PaymentSettingsChange from '../models/PaymentSettingsChange.js'
 import { BANK_LABELS, missingBankFields, settingsChanges } from '../utils/bankRules.js'
 import { createError as httpError, isOwner } from './access.js'
+import { recordChange } from './changeLogService.js'
 
 // --------------------------------------------------
 // PROPERTY ACCESS
@@ -184,6 +185,9 @@ const saveOne = async (user, propertyId, current, next) => {
   )
   if (changes.length) {
     await PaymentSettingsChange.create({ organization: user.organization, property: propertyId, changedBy: user._id, changedByName: user.name, changes })
+    // Only the names of what changed: account numbers and UPI IDs never go into the change log.
+    const property = await Property.findById(propertyId).select('name').lean()
+    await recordChange({ user, area: 'PAYMENT_DETAILS', property: propertyId, action: `Payment details changed${property?.name ? ` for ${property.name}` : ''}: ${changes.map((c) => c.label).join(', ')}.` })
   }
   return settings
 }

@@ -9,6 +9,7 @@ import { toast } from '../../store/toastStore'
 import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
 import { Avatar } from '../../components/profile/Avatar'
+import { ProfilePicture } from '../../components/profile/ProfilePicture'
 import { ProfileEditModal } from '../../components/profile/ProfileEditModal'
 import { useMyPicture } from '../../components/profile/useMyPicture'
 
@@ -173,23 +174,34 @@ export function ProfilePage() {
   const user = useAuthStore((s) => s.user)
   const picture = useMyPicture(user)
   const [editing, setEditing] = useState(false)
-  const canEdit = Boolean(user) && !user.isSupport && !user.support
+  const isResident = user?.role === ROLES.TENANT
+  // Residents do not edit their own profile: the team writes their name and number from the ID card.
+  const canEdit = Boolean(user) && !user.isSupport && !user.support && !isResident
   return (
     <div className="max-w-xl">
       <PageHeader title="Profile" actions={canEdit ? <Button variant="secondary" onClick={() => setEditing(true)}>Edit profile</Button> : null} />
-      <Card className="mb-5 flex items-center gap-4 p-6">
+      {isResident ? (
+        <Card className="mb-5 grid gap-4 p-6">
+          <div className="min-w-0">
+            <p className="truncate font-display text-2xl text-ink-950">{user?.name}</p>
+            <p className="text-sm text-ink-600">Resident</p>
+          </div>
+          <ProfilePicture user={user} />
+        </Card>
+      ) : <Card className="mb-5 flex items-center gap-4 p-6">
         <Avatar name={user?.name} src={picture} size={72} />
         <div className="min-w-0">
           <p className="truncate font-display text-2xl text-ink-950">{user?.name}</p>
           <p className="text-sm text-ink-600">{user?.role?.replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}</p>
         </div>
-      </Card>
+      </Card>}
       {canEdit ? <ProfileEditModal key={editing ? 'open' : 'closed'} open={editing} onClose={() => setEditing(false)} /> : null}
       <Card className="p-6">
         <dl className="grid gap-4">
           <Item label="Name" value={user?.name} />
           <Item label="Email" value={user?.email || '—'} />
           <Item label="Phone" value={user?.phone} />
+          {isResident ? <p className="-mt-2 text-sm text-ink-600">Your name and mobile number come from your ID. To change them, ask the property team.</p> : null}
           <Item label="Role" value={user?.role?.replaceAll('_', ' ')} />
         </dl>
       </Card>
