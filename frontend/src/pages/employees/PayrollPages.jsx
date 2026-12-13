@@ -91,6 +91,9 @@ export function PayrollPage() {
 
       <Modal open={Boolean(payTarget)} onClose={() => setPayTarget(null)} title={`Pay ${payTarget?.employee?.name || ''}`}>
         <div className="grid gap-4">
+          {month === thisMonth() ? (
+            <p className="rounded-lg bg-warning-bg p-3 text-sm text-warning">{monthLabel(month)} is not over yet. Days still to come count as worked for a monthly salary, so paying now pays the whole month.</p>
+          ) : null}
           <p className="text-sm text-ink-600">Net salary for {monthLabel(month)}: <strong className="text-ink-950">{formatINR(payTarget?.netPay || 0)}</strong>. It is saved as a Salary expense.</p>
           <Field label="Paid by">
             <Select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
@@ -108,6 +111,8 @@ export function PayrollPage() {
     </div>
   )
 }
+
+const METHOD_WORDS = { CASH: 'cash', UPI: 'UPI', BANK_TRANSFER: 'bank transfer', OTHER: 'other' }
 
 const Line = ({ label, value, strong, minus }) => (
   <div className={`flex justify-between py-2 ${strong ? 'border-t border-ink-300 text-base font-bold' : 'text-sm'}`}>
@@ -155,7 +160,7 @@ export function PayslipPage() {
           <Line label="Net pay" value={p.netPay} strong />
         </div>
         <p className="mt-5 text-sm text-ink-600">
-          {p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${String(p.paymentMethod).replace('_', ' ').toLowerCase()}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet. This is a draft calculation.'}
+          {p.status === 'PAID' ? `Paid on ${formatDate(p.paidOn)} by ${METHOD_WORDS[p.paymentMethod] || 'other'}${p.reference ? ` (ref ${p.reference})` : ''}.` : 'Not paid yet. This is a draft calculation.'}
         </p>
       </Card>
     </div>

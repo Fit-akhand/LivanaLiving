@@ -12,7 +12,6 @@ import Payment from '../../models/Payment.js'
 import Property from '../../models/Property.js'
 import RentDue from '../../models/RentDue.js'
 import Room from '../../models/Room.js'
-import StaffAssignment from '../../models/StaffAssignment.js'
 import '../../models/Tenant.js'
 import Tenant from '../../models/Tenant.js'
 import { PERMISSIONS } from '../../constants/permissions.js'
@@ -20,7 +19,7 @@ import { accessiblePropertyIds, createError, isOwner } from '../../services/acce
 import { listEndingAgreements } from '../../services/agreementEndingService.js'
 import { heldBedIds } from '../../services/bookingHolds.js'
 import { bedMapState } from '../../utils/bedMapRules.js'
-import { collectedIn, collectionRows } from '../../services/monthlyCollection.js'
+import { collectionRows, rentCollectedIn, securityReceivedIn } from '../../services/monthlyCollection.js'
 import { currentMonth, dayRange, monthRange } from '../../utils/moneyDates.js'
 import { addDays, todayInIndia } from '../../utils/passRules.js'
 
@@ -112,12 +111,20 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const inByDay = perDay(paid, 'paymentDate')
   const outByDay = perDay(costs, 'expenseDate')
 
-  // A month's collection is the rent paid for its bills plus the security received in it.
-  const rows = payIds.length ? await collectionRows({ organization: user.organization, propertyIds: payIds, months: [month, period.previous.month] }) : []
+  // Rent collected is the rent paid for a month's bills, whenever it came in. Security is held for residents
+  // and given back, so it is shown apart and never counted as income. A running month is set against the
+  // same days of the month before.
+  const [rows, rowsBefore] = payIds.length
+    ? await Promise.all([
+        collectionRows({ organization: user.organization, propertyIds: payIds, months: [month] }),
+        collectionRows({ organization: user.organization, propertyIds: payIds, months: [period.previous.month], until: period.running ? period.previous.to : null }),
+      ])
+    : [[], []]
   const collection = payIds.length
     ? {
-        total: collectedIn(rows, month),
-        previous: collectedIn(rows, period.previous.month),
+        total: rentCollectedIn(rows, month),
+        previous: rentCollectedIn(rowsBefore, period.previous.month),
+        security: securityReceivedIn(rows, month),
         today: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) === today)),
         yesterday: sum(paidRecentDays.filter((p) => dayOf(p.paymentDate) !== today)),
         waiting: { count: waiting.length, amount: sum(waiting) },
@@ -136,7 +143,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     : null
 
   // ── Beds, people and work ──────────────────────────
-  const [rooms, beds, allocations, held, tenants, complaints, bookings, employees, logins, enquiries] = await Promise.all([
+  const [rooms, beds, allocations, held, tenants, complaints, bookings, employees, enquiries] = await Promise.all([
     roomIds.length ? Room.find({ ...scoped(roomIds), deletedAt: null }).select('property floor status').lean() : [],
     roomIds.length ? Bed.find({ ...scoped(roomIds), deletedAt: null }).select('property room status').lean() : [],
     roomIds.length ? Allocation.find({ ...scoped(roomIds), status: 'ACTIVE' }).select('bed tenant').populate('tenant', 'status').lean() : [],
@@ -145,7 +152,6 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     complaintIds.length ? Complaint.find({ ...scoped(complaintIds), status: { $nin: CLOSED_COMPLAINTS } }).select('priority').lean() : [],
     bookingIds.length ? Booking.countDocuments({ ...scoped(bookingIds), status: { $in: OPEN_BOOKING_STATUSES } }) : 0,
     staffIds.length ? Employee.countDocuments({ ...scoped(staffIds), status: 'ACTIVE' }) : 0,
-    staffIds.length ? StaffAssignment.find({ ...scoped(staffIds), status: 'ACTIVE' }).distinct('staff') : [],
     bookingIds.length ? Enquiry.countDocuments({ ...scoped(bookingIds), status: 'NEW' }) : 0,
   ])
 
@@ -207,7 +213,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
       name: p.name,
       city: p.city,
       ...(roomIds.some((r) => id(r) === key) ? { occupancy: percent(counts.occupied, counts.total), occupied: counts.occupied, beds: counts.total, vacant: counts.vacant } : {}),
-      ...(payIds.some((r) => id(r) === key) ? { collection: collectedIn(rows, month, key) } : {}),
+      ...(payIds.some((r) => id(r) === key) ? { collection: rentCollectedIn(rows, month, key) } : {}),
       ...(dueIds.some((r) => id(r) === key) ? { dues: sum(mine(owed), 'left') } : {}),
     }
   })
@@ -219,6 +225,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     collection,
     expenses,
     dues,
+    // Net income: rent collected minus what was spent. Security never goes into it.
     net: collection && expenses ? { total: collection.total - expenses.total, previous: collection.previous - expenses.previous } : null,
     series: collection || expenses ? period.days.map((day) => ({ day, ...(collection ? { collection: inByDay.get(day) || 0 } : {}), ...(expenses ? { expenses: outByDay.get(day) || 0 } : {}) })) : [],
     portfolio: { properties: properties.length, cities: new Set(properties.map((p) => p.city).filter(Boolean)).size },
@@ -226,7 +233,8 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     tenants: tenantIds.length ? { staying: tenants.length, notice: tenants.filter((t) => t.status === 'NOTICE_PERIOD').length } : null,
     complaints: complaintIds.length ? { open: complaints.length, high: complaints.filter((c) => ['HIGH', 'URGENT'].includes(c.priority)).length } : null,
     bookings: bookingIds.length ? { open: bookings, newEnquiries: enquiries } : null,
-    staff: staffIds.length ? { employees, logins: logins.length } : null,
+    // Employees are on the payroll and do not sign in; managers are the only team members who sign in.
+    employees: staffIds.length ? { active: employees } : null,
     agreements: endings ? endings.counts : null,
     properties: propertyRows,
     recentCollections: recent.map((p) => ({ _id: p._id, amount: p.amount, method: p.method, date: p.paymentDate, property: propertyName.get(id(p.property)) || null, tenant: person(id(p.tenant)) })),

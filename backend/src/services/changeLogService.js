@@ -27,6 +27,7 @@ export const CHANGE_FILTERS = {
   PRICES: ['PRICE'],
   PAYMENT_DETAILS: ['PAYMENT_DETAILS'],
   ACCESS: ['ACCESS'],
+  SALARY: ['SALARY'],
 }
 
 // Only the owner reads the change log.

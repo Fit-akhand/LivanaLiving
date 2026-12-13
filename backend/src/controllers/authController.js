@@ -1,4 +1,6 @@
 import Organization from '../models/Organization.js'
+import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
+import StaffAssignment from '../models/StaffAssignment.js'
 import {
   setupBusinessOwner,
   verifyBusinessOwnerSetup,
@@ -71,8 +73,22 @@ export const login = async (req, res, next) => {
   }
 }
 
+// What this person may do, from their active property assignments (all properties together).
+// Owners get null (everything), residents an empty list. The server still checks each request
+// against its own property; this list only decides which menus and buttons the screen shows.
+const grantedPermissions = async (user) => {
+  if (user.role === 'BUSINESS_OWNER' || user.role === 'LANDLORD') return null
+  const rows = user.role === 'PROPERTY_MANAGER'
+    ? await PropertyManagerAssignment.find({ manager: user._id, status: 'ACTIVE' }).select('permissions').lean()
+    : user.role === 'STAFF'
+      ? await StaffAssignment.find({ staff: user._id, status: 'ACTIVE' }).select('permissions').lean()
+      : []
+  return [...new Set(rows.flatMap((r) => r.permissions || []))].sort()
+}
+
 export const getMe = async (req, res, next) => {
   try {
+    const permissions = await grantedPermissions(req.user)
     res.status(200).json({
       success: true,
       data: {
@@ -91,6 +107,7 @@ export const getMe = async (req, res, next) => {
           isSupport: Boolean(req.user.isSupport),
           // Set while the maintenance login is looking at this person's screens.
           support: req.support ? { name: req.support.name } : null,
+          permissions,
         },
       },
     })

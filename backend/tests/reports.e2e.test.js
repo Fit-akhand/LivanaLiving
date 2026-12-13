@@ -88,13 +88,24 @@ describe('Reports summary', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
       organization: org, property: home._id, tenant: tenantId, billingMonth: ids.month, amount, paidAmount: paid,
       dueDate: noon(dueDay), status, createdAt: new Date(), updatedAt: new Date(),
     })
-    await db.collection('rentdues').insertMany([
+    const dues = [
       due(t.paid, 8000, 8000, `${ids.month}-05`, 'PAID'),
       due(t.partial, 8000, 3000, later, 'PARTIAL'),
       due(t.overdue, 9000, 0, `${ids.month}-05`, 'PENDING'),
       due(t.unpaid, 7000, 0, later, 'PENDING'),
       due(t.left, 5000, 0, `${ids.month}-05`, 'CANCELLED'),
-    ])
+    ]
+    const dueIds = (await db.collection('rentdues').insertMany(dues)).insertedIds
+    // A resident at the second property, so "All properties" has two rows to add up.
+    const away = (await db.collection('tenants').insertOne({ organization: org, property: other._id, name: 'Gita Other', phone: '9000000917', status: 'ACTIVE', kyc: { status: 'NOT_STARTED', documents: [] }, createdAt: new Date(), updatedAt: new Date() })).insertedId
+    const awayDue = (await db.collection('rentdues').insertOne({ ...due(away, 6000, 6000, `${ids.month}-05`, 'PAID'), property: other._id })).insertedId
+
+    // Rent paid against the month's bills, and security received in the month (held, not income).
+    const payment = (tenantId, rentDue, amount, property = home._id) => ({ organization: org, property, tenant: tenantId, rentDue, amount, method: 'UPI', status: 'VERIFIED', paymentDate: noon(`${ids.month}-06`), recordedBy: owner._id, verifiedBy: owner._id, createdAt: new Date(), updatedAt: new Date() })
+    await db.collection('payments').insertMany([payment(t.paid, dueIds[0], 8000), payment(t.partial, dueIds[1], 3000), payment(away, awayDue, 6000, other._id)])
+    const deposit = (tenantId, amount, agreedAmount, adjusted, property = home._id, status = 'HELD') => ({ organization: org, property, tenant: tenantId, amount, agreedAmount, adjusted, receivedOn: `${ids.month}-03`, method: 'CASH', receipts: [{ amount, method: 'CASH', receivedOn: `${ids.month}-03` }], status, createdAt: new Date(), updatedAt: new Date() })
+    await db.collection('deposits').insertMany([deposit(t.paid, 10000, 12000, 2000), deposit(away, 5000, 5000, 0, other._id), deposit(t.left, 4000, 4000, 0, home._id, 'SETTLED')])
+    ids.security = { heldNow: 8000 + 5000, used: 2000, toReceive: 2000, residents: 2 }
 
     // One real expense and one voided; one lead and one removed lead.
     const expense = (amount, status) => ({ organization: org, property: home._id, amount, category: 'ELECTRICITY', expenseDate: noon(`${ids.month}-10`), status, createdAt: new Date(), updatedAt: new Date() })
@@ -116,11 +127,11 @@ describe('Reports summary', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
 
   it('gives the owner every section, and a limited manager only the sections they may see', async () => {
     const all = await ok('owner', `/reports/summary?month=${ids.month}`)
-    for (const key of ['rent', 'documents', 'agreements', 'money', 'complaints', 'funnel']) assert.ok(all[key], `owner sees ${key}`)
+    for (const key of ['rent', 'documents', 'agreements', 'money', 'beds', 'security', 'complaints', 'funnel']) assert.ok(all[key], `owner sees ${key}`)
     assert.equal(all.month, ids.month)
 
     const limited = await ok('manager', `/reports/summary?month=${ids.month}`)
-    for (const key of ['rent', 'documents', 'agreements', 'money']) assert.equal(limited[key], null, `${key} is hidden`)
+    for (const key of ['rent', 'documents', 'agreements', 'money', 'beds', 'security']) assert.equal(limited[key], null, `${key} is hidden`)
     assert.ok(limited.complaints)
     assert.ok(limited.funnel)
   })
@@ -177,5 +188,52 @@ describe('Reports summary', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.ok('rent' in money.months.at(-1) && 'security' in money.months.at(-1))
     assert.deepEqual(money.byCategory, [{ name: 'ELECTRICITY', amount: 500 }])
     assert.equal(funnel.leads, 1)
+    assert.equal(funnel.rows.length, funnel.leads, 'the leads list matches the count')
+    assert.deepEqual(funnel.rows.map((r) => r.name), ['Kept Lead'], 'a removed lead never appears')
+    assert.match(funnel.rows[0].cameOn, /^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('keeps security apart from rent collected', async () => {
+    const { money } = await ok('owner', `/reports/summary?month=${ids.month}`)
+    const last = money.months.at(-1)
+    assert.deepEqual([last.rent, last.security], [8000 + 3000 + 6000, 10000 + 5000 + 4000])
+    assert.equal('collection' in last, false, 'no figure mixes rent and security')
+  })
+
+  it('splits rent and money by property, adding up to the totals', async () => {
+    const { rent, money } = await ok('owner', `/reports/summary?month=${ids.month}`)
+    assert.equal(rent.byProperty.length, await db.collection('properties').countDocuments(), 'a row for every property')
+    for (const key of ['rent', 'collected', 'pending']) assert.equal(rent.byProperty.reduce((s, r) => s + r[key], 0), { rent: rent.billed, collected: rent.collected, pending: rent.pending }[key], key)
+    const last = money.months.at(-1)
+    for (const [key, total] of [['rent', last.rent], ['security', last.security], ['spent', last.expenses]]) assert.equal(money.byProperty.reduce((s, r) => s + (r[key] || 0), 0), total, key)
+    const one = await ok('owner', `/reports/summary?propertyId=${ids.home}&month=${ids.month}`)
+    assert.equal(one.rent.byProperty, null, 'no table for a single property')
+  })
+
+  it('shows how late overdue rent is and compares with last month', async () => {
+    const { rent } = await ok('owner', `/reports/summary?propertyId=${ids.home}&month=${ids.month}`)
+    const overdue = rent.rows.find((r) => r.tenantId === ids.t.overdue)
+    assert.ok(overdue.daysLate > 30)
+    assert.equal(overdue.late, 'LATE_MORE')
+    assert.deepEqual(rent.late.LATE_MORE, { count: 1, amount: 9000 })
+    assert.equal(rent.rows.find((r) => r.tenantId === ids.t.paid).late, null, 'paid rent is not late')
+    assert.deepEqual(rent.previous, { month: monthBefore(ids.month), billed: 0, collected: 0 })
+  })
+
+  it('counts beds and security, adding up per property', async () => {
+    const { beds, security } = await ok('owner', `/reports/summary?month=${ids.month}`)
+    assert.ok(beds.total > 0)
+    assert.equal(beds.occupied + beds.vacant + beds.booked + beds.maintenance, beds.total, 'beds add up')
+    for (const key of ['total', 'occupied', 'vacant']) assert.equal(beds.byProperty.reduce((s, r) => s + r[key], 0), beds[key], key)
+    assert.deepEqual([security.heldNow, security.used, security.toReceive, security.residents], [ids.security.heldNow, ids.security.used, ids.security.toReceive, ids.security.residents])
+    assert.equal(security.byProperty.reduce((s, r) => s + r.heldNow, 0), security.heldNow)
+  })
+
+  it('makes dashboard net income rent collected minus expenses, without security', async () => {
+    const home = await ok('owner', `/dashboard/home?month=${ids.month}`)
+    assert.equal(home.collection.total, 8000 + 3000 + 6000)
+    assert.equal(home.collection.security, 19000)
+    assert.equal(home.expenses.total, 500)
+    assert.equal(home.net.total, home.collection.total - home.expenses.total)
   })
 })

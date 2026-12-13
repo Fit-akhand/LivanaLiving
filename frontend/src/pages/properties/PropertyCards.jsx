@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BedDouble, Building2, DoorOpen, IndianRupee, MapPin, MessageSquareWarning, Pencil, Users, Wallet } from 'lucide-react'
-import { propertyApi, staffApi, tenantApi } from '../../services/apis'
+import { employeeApi, propertyApi, tenantApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Input, PageHeader, StatusBadge, TableSkeleton, Tabs } from '../../components/ui'
 import { Avatar, Bar, CardGrid, ContactButtons, Figure, ProfileCard } from '../../components/cards/ProfileCard'
 import { Empty, Line, Panel, Stat } from '../../components/dashboard/parts'
@@ -57,7 +57,7 @@ export function PropertyListPage() {
                 {p.collection != null ? <Figure label="This month"><span className="text-success">{formatINR(p.collection)}</span></Figure> : null}
                 {p.dues != null ? <Figure label="Dues"><span className={p.dues ? 'text-danger' : ''}>{formatINR(p.dues)}</span></Figure> : null}
                 <Figure label="Complaints">{p.openComplaints}</Figure>
-                <Figure label="Staff">{p.staff}</Figure>
+                <Figure label="Employees">{p.employees ?? 0}</Figure>
               </dl>
               <p className="truncate border-t border-line pt-3 text-sm text-ink-600">{p.managers.length ? <>Manager: <strong className="text-ink-950">{p.managers.map((m) => m.name).join(', ')}</strong></> : 'No manager assigned'}</p>
             </ProfileCard>
@@ -79,7 +79,7 @@ export function PropertyDetailPage() {
   const cards = useCards()
   const p = asArray(cards.data).find((row) => row._id === propertyId)
   const tenants = useQuery({ queryKey: ['tenants', 'cards', { propertyId, status: 'ALL' }], queryFn: () => tenantApi.cards({ propertyId, status: 'ALL' }), enabled: can(user, PERMISSIONS.VIEW_TENANTS) })
-  const staff = useQuery({ queryKey: ['staff', { propertyId }], queryFn: () => staffApi.list({ propertyId, status: 'ALL' }), enabled: can(user, PERMISSIONS.VIEW_STAFF) })
+  const employees = useQuery({ queryKey: ['employees', { propertyId, status: 'ACTIVE' }], queryFn: () => employeeApi.list({ propertyId, status: 'ACTIVE' }), enabled: can(user, PERMISSIONS.VIEW_STAFF) })
   const deactivate = useMutation({
     mutationFn: () => propertyApi.deactivate(propertyId),
     onSuccess: () => { toast.success('Property deactivated.'); qc.invalidateQueries({ queryKey: ['properties'] }); navigate('/properties') },
@@ -129,10 +129,10 @@ export function PropertyDetailPage() {
             ))}</ul>
           ) : <Empty>No manager assigned yet.</Empty>}
         </Panel>
-        <Panel title="Staff" to={can(user, PERMISSIONS.VIEW_STAFF) ? '/staff' : undefined}>
-          {asArray(staff.data, 'staff').length ? (
-            <ul>{asArray(staff.data, 'staff').slice(0, 6).map((s) => <Line key={s._id} to={`/staff/${s._id}`} avatar={s.staff?.name || s.staffName} tone="orange" title={s.staff?.name || s.staffName} sub={[s.designation, s.staff?.phone].filter(Boolean).join(' · ')} badge={s.status === 'ACTIVE' ? 'Active' : s.status} badgeTone={s.status === 'ACTIVE' ? 'success' : 'warning'} />)}</ul>
-          ) : <Empty>No staff assigned yet.</Empty>}
+        <Panel title="Employees" to={can(user, PERMISSIONS.VIEW_STAFF) ? '/employees' : undefined}>
+          {asArray(employees.data, 'employees').length ? (
+            <ul>{asArray(employees.data, 'employees').slice(0, 6).map((e) => <Line key={e._id} to={`/employees/${e._id}`} avatar={e.name} tone="orange" title={e.name} sub={[e.designation, e.phone].filter(Boolean).join(' · ')} />)}</ul>
+          ) : <Empty>No employees added yet.</Empty>}
         </Panel>
       </div>
 

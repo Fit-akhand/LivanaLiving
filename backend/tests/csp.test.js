@@ -45,3 +45,38 @@ describe('page-security reports', () => {
     assert.ok(!lines.at(-1).includes('\n'))
   })
 })
+
+describe('page-security policy in vercel.json', () => {
+  let policy
+  let pageHeaders
+  before(async () => {
+    const { readFile } = await import('node:fs/promises')
+    const vercel = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'))
+    pageHeaders = vercel.headers.find((h) => h.source === '/((?!api/).*)').headers
+    policy = Object.fromEntries(pageHeaders.find((h) => h.key === 'Content-Security-Policy').value.split(';').map((part) => {
+      const [name, ...values] = part.trim().split(/\s+/)
+      return [name, values]
+    }))
+  })
+
+  it('is enforced, not only reported', () => {
+    assert.equal(pageHeaders.some((h) => h.key === 'Content-Security-Policy-Report-Only'), false)
+    assert.deepEqual(policy['default-src'], ["'self'"])
+    assert.deepEqual(policy['object-src'], ["'none'"])
+    assert.deepEqual(policy['frame-ancestors'], ["'none'"])
+    assert.ok(policy['report-uri'].includes('/api/csp-reports'))
+  })
+
+  it('allows the payment checkout script, its frames and its calls', () => {
+    assert.ok(policy['script-src'].includes('https://checkout.razorpay.com'))
+    assert.ok(policy['frame-src'].includes('https://api.razorpay.com'))
+    assert.ok(policy['connect-src'].includes('https://api.razorpay.com'))
+  })
+
+  it('keeps what reading UPI screenshots in the browser needs, and nothing looser', () => {
+    assert.ok(policy['script-src'].includes("'wasm-unsafe-eval'"))
+    assert.ok(policy['worker-src'].includes('blob:'))
+    assert.equal(policy['script-src'].includes("'unsafe-inline'"), false)
+    assert.equal(policy['script-src'].includes("'unsafe-eval'"), false)
+  })
+})

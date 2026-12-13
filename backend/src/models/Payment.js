@@ -162,6 +162,9 @@ paymentSchema.index({
   status: 1,
 })
 
+// The reports and dashboard read payments by property and date.
+paymentSchema.index({ organization: 1, property: 1, paymentDate: 1 })
+
 const Payment = mongoose.model(
   'Payment',
   paymentSchema

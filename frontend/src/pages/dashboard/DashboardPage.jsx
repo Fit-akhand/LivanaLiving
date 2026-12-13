@@ -81,7 +81,7 @@ export function DashboardPage() {
   if (home.isError) return <ErrorState message={home.error.message} onRetry={() => home.refetch()} />
 
   const data = home.data
-  const { collection, expenses, dues, net, beds, tenants, complaints, bookings, staff, period } = data
+  const { collection, expenses, dues, net, beds, tenants, complaints, bookings, employees, period } = data
   const owner = user?.role === ROLES.BUSINESS_OWNER
   const name = shortMonth(period.month)
   const before = period.running ? `${dayOnly(period.previous.from)}–${dayOnly(period.previous.to)} ${shortMonth(period.previous.month)}` : shortMonth(period.previous.month)
@@ -92,7 +92,7 @@ export function DashboardPage() {
 
   const stat = {
     today: collection && { icon: Wallet, tone: 'green', label: 'Today’s collection', value: formatINR(collection.today), colorValue: true, hint: <Delta now={collection.today} before={collection.yesterday || null} label="yesterday" />, to: '/payments' },
-    collection: collection && { icon: Wallet, tone: 'green', label: `Collection (${name})`, value: formatINR(collection.total), colorValue: true, hint: vs(collection), to: '/payments' },
+    collection: collection && { icon: Wallet, tone: 'green', label: `Rent collected (${name})`, value: formatINR(collection.total), colorValue: true, hint: vs(collection), to: '/payments' },
     monthDues: dues && { icon: ReceiptText, tone: 'orange', label: `${name} dues`, value: formatINR(dues.month), hint: 'Still to collect for the month', to: rentTo },
     dues: dues && { icon: AlertTriangle, tone: dues.total ? 'red' : 'green', label: 'Total dues', value: formatINR(dues.total), colorValue: true, hint: dues.overdue ? `${formatINR(dues.overdue)} overdue` : 'Nothing overdue', to: rentTo },
     expenses: expenses && { icon: ChartNoAxesColumn, tone: 'purple', label: `Expenses (${name})`, value: formatINR(expenses.total), hint: <>{vs(expenses, false)}{period.running ? <span className="block">Today {formatINR(expenses.today)}</span> : null}</>, to: '/expenses' },
@@ -105,11 +105,11 @@ export function DashboardPage() {
     notice: tenants && { icon: LogOut, tone: 'orange', label: 'On notice', value: tenants.notice, hint: 'Moving out', to: '/tenants' },
     bookings: bookings && { icon: CalendarCheck, tone: 'teal', label: 'Open bookings', value: bookings.open, hint: 'Yet to move in', to: '/bookings' },
     complaints: complaints && { icon: MessageSquareWarning, tone: 'purple', label: 'Open complaints', value: complaints.open, hint: complaints.high ? <span className="font-semibold text-danger">{complaints.high} high priority</span> : 'None urgent', to: '/complaints' },
-    staff: staff && { icon: UserCog, tone: 'orange', label: 'Staff', value: staff.employees || staff.logins, hint: staff.employees ? 'Active employees' : 'With app access', to: staff.employees ? '/employees' : '/staff' },
+    employees: employees && { icon: UserCog, tone: 'orange', label: 'Employees', value: employees.active, hint: 'Active employees', to: '/employees' },
   }
   const row = (...keys) => keys.map((key) => stat[key]).filter(Boolean)
   const headline = owner ? row('collection', 'dues', 'expenses', 'net') : row('today', 'collection', 'monthDues', 'dues', 'expenses', 'tenants', 'notice', 'bookings')
-  const counts = owner ? row('properties', 'rooms', 'occupied', 'vacant', 'tenants', 'staff') : row('rooms', 'vacant', 'complaints', 'staff')
+  const counts = owner ? row('properties', 'rooms', 'occupied', 'vacant', 'tenants', 'employees') : row('rooms', 'vacant', 'complaints', 'employees')
 
   const may = (permission) => can(user, permission)
   // The things done every day with money, one tap away.
@@ -152,7 +152,7 @@ export function DashboardPage() {
           <div className="pointer-events-none absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-[#e5c976]/15 blur-2xl" aria-hidden="true" />
           <div className="relative flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#d7defa]/80">{collection ? `Collection · ${monthLabel(period.month)}` : `${name} at a glance`}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#d7defa]/80">{collection ? `Rent collected · ${monthLabel(period.month)}` : `${name} at a glance`}</p>
               <p className="mt-1 font-display text-4xl font-semibold tabular text-white">{collection ? formatINR(collection.total) : beds ? `${beds.occupancy}%` : formatINR(dues?.total || 0)}</p>
             </div>
             {may(PERMISSIONS.COLLECT_RENT) ? <button type="button" onClick={() => setCollecting(true)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-navy-900 shadow-[0_4px_14px_rgba(0,0,0,.22)] transition active:scale-95"><Plus size={16} aria-hidden="true" /> Collect</button> : null}
@@ -299,7 +299,7 @@ export function DashboardPage() {
                   <tr className="border-b border-line text-left text-xs text-ink-600">
                     <th className="py-2 pr-3 font-semibold">Property</th>
                     {beds ? <th className="py-2 pr-3 font-semibold">Occupancy</th> : null}
-                    {collection ? <th className="py-2 pr-3 text-right font-semibold">Collection ({name})</th> : null}
+                    {collection ? <th className="py-2 pr-3 text-right font-semibold">Rent collected ({name})</th> : null}
                     {dues ? <th className="py-2 text-right font-semibold">Dues</th> : null}
                   </tr>
                 </thead>

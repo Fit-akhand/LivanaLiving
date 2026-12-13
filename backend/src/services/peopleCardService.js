@@ -7,7 +7,7 @@ import Payment from '../models/Payment.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import Room from '../models/Room.js'
-import StaffAssignment from '../models/StaffAssignment.js'
+import Employee from '../models/Employee.js'
 import Tenant from '../models/Tenant.js'
 import '../models/User.js'
 import { getDashboardHome } from '../modules/dashboard/dashboardHomeService.js'
@@ -24,18 +24,18 @@ export const getPropertyCards = async (user) => {
   const home = await getDashboardHome({ user })
   const ids = home.properties.map((p) => p._id)
   const scope = { organization: user.organization, property: { $in: ids } }
-  const [properties, rooms, residents, managers, staff, complaints] = await Promise.all([
+  const [properties, rooms, residents, managers, employees, complaints] = await Promise.all([
     Property.find({ _id: { $in: ids } }).select('name type address city state pincode status').lean(),
     Room.find({ ...scope, deletedAt: null }).select('property floor').lean(),
     Tenant.find({ ...scope, status: { $in: ['ACTIVE', 'NOTICE_PERIOD'] } }).select('property status').lean(),
     PropertyManagerAssignment.find({ property: { $in: ids }, status: 'ACTIVE' }).populate('manager', 'name phone status').lean(),
-    StaffAssignment.find({ property: { $in: ids }, status: 'ACTIVE' }).select('property').lean(),
+    Employee.find({ ...scope, status: 'ACTIVE' }).select('property').lean(),
     Complaint.find({ ...scope, status: OPEN_COMPLAINT }).select('property').lean(),
   ])
   const details = new Map(properties.map((p) => [id(p), p]))
   const roomCount = countBy(rooms, 'property')
   const residentCount = countBy(residents, 'property')
-  const staffCount = countBy(staff, 'property')
+  const employeeCount = countBy(employees, 'property')
   const complaintCount = countBy(complaints, 'property')
 
   return home.properties.map((row) => {
@@ -51,7 +51,7 @@ export const getPropertyCards = async (user) => {
       floors: new Set(rooms.filter((r) => id(r.property) === key).map((r) => r.floor)).size,
       vacant: row.vacant || 0,
       residents: residentCount.get(key) || 0,
-      staff: staffCount.get(key) || 0,
+      employees: employeeCount.get(key) || 0,
       openComplaints: complaintCount.get(key) || 0,
       // Only the owner sees who manages what; managers see their own team on the staff screen.
       managers: managers.filter((a) => id(a.property) === key && a.manager?.status === 'ACTIVE').map((a) => ({ _id: a.manager._id, name: a.manager.name, phone: a.manager.phone })),

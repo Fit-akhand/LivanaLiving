@@ -1,13 +1,10 @@
 import express from 'express'
 
 import {
-  createStaff,
   getStaffList,
   getStaffDetails,
   updateStaffDetails,
   updateStaffStatus,
-  getStaffInvitationDetails,
-  activateStaffAccount,
 } from '../controllers/staffController.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
@@ -19,20 +16,21 @@ import {
 } from '../middlewares/validateMiddleware.js'
 
 import {
-  createStaffSchema,
   staffIdParamSchema,
   updateStaffSchema,
   staffStatusSchema,
   staffListQuerySchema,
-  activateStaffSchema,
 } from '../validators/staffValidator.js'
 import { rateLimit, MINUTE } from '../middlewares/rateLimit.js'
-import { handle } from '../utils/http.js'
-import { canManageStaff } from '../services/staffService.js'
-import { reinviteStaff } from '../services/reinviteService.js'
 
 const router =
   express.Router()
+
+// Only two kinds of team member are used: managers (who sign in) and employees (on the payroll, no sign-in).
+// Existing staff accounts are left as they are, but no new staff sign-in is made, re-invited or switched on.
+export const STAFF_RETIRED_MESSAGE = 'Staff sign-ins are no longer used. Add the person as an employee, or as a manager if they need to sign in.'
+const retired = (_req, res) => res.status(410).json({ success: false, message: STAFF_RETIRED_MESSAGE })
+const noReactivation = (req, res, next) => (String(req.body?.status || '').toUpperCase() === 'ACTIVE' ? retired(req, res) : next())
 
 // Public links: limited per network so invitation tokens cannot be guessed at speed.
 const activationLimit = rateLimit({ name: 'activate-ip', windowMs: 15 * MINUTE, max: 20 })
@@ -47,14 +45,13 @@ const activationLimit = rateLimit({ name: 'activate-ip', windowMs: 15 * MINUTE, 
 router.get(
   '/invitations/:token',
   activationLimit,
-  getStaffInvitationDetails
+  retired
 )
 
 router.post(
   '/invitations/activate',
   activationLimit,
-  validate(activateStaffSchema),
-  activateStaffAccount
+  retired
 )
 
 
@@ -69,8 +66,7 @@ router.use(protect)
 
 router.post(
   '/',
-  validate(createStaffSchema),
-  createStaff
+  retired
 )
 
 
@@ -105,8 +101,7 @@ router.patch(
 // Invite again: the old password and sign-ins stop, and a new link lets them choose a new password.
 router.post(
   '/:staffId/reinvite',
-  validateParams(staffIdParamSchema),
-  handle((req) => reinviteStaff({ user: req.user, staffId: req.params.staffId, canManage: (propertyId) => canManageStaff(req.user, propertyId) }), { message: 'New invitation link created.' })
+  retired
 )
 
 router.patch(
@@ -114,14 +109,9 @@ router.patch(
   validateParams(
     staffIdParamSchema
   ),
+  noReactivation,
   validate(staffStatusSchema),
   updateStaffStatus
-)
-
-router.post(
-  '/invitations/activate',
-  validate(activateStaffSchema),
-  activateStaffAccount
 )
 
 

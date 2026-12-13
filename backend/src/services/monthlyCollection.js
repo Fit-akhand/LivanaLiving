@@ -1,7 +1,7 @@
-// One definition of "collected in a month", used by the dashboard and the reports so they always agree:
-//   rent paid for that month's bills (whenever the money actually came)
-//   + security deposit received in that month.
-// Rent paid out of a deposit at move-out is not counted again: the deposit was counted when it was received.
+// One definition of "rent collected in a month", used by the dashboard and the reports so they always agree:
+// rent paid for that month's bills, whenever the money actually came. Security received in the month is kept
+// apart: it is held for the resident and given back, so it is never income.
+// Rent paid out of a deposit at move-out is not counted as rent collected: that money came in as security.
 import Deposit from '../models/Deposit.js'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
@@ -14,7 +14,9 @@ export const isDepositAdjusted = (notes) => String(notes || '').startsWith(DEPOS
 const monthOfDay = (day) => String(day).slice(0, 7)
 
 // Rows of { month, property, rent, security } for the given months (YYYY-MM).
-export const collectionRows = async ({ organization, propertyIds, months }) => {
+// `until` (YYYY-MM-DD, optional) counts only money that came in up to that day, to compare a running month
+// with the same days of an earlier one.
+export const collectionRows = async ({ organization, propertyIds, months, until = null }) => {
   if (!propertyIds.length || !months.length) return []
   const rows = new Map()
   const add = (month, property, field, amount) => {
@@ -24,7 +26,7 @@ export const collectionRows = async ({ organization, propertyIds, months }) => {
   }
 
   const rent = await Payment.aggregate([
-    { $match: { organization, property: { $in: propertyIds }, status: 'VERIFIED', notes: { $not: new RegExp(`^${DEPOSIT_ADJUSTED_NOTE}`) } } },
+    { $match: { organization, property: { $in: propertyIds }, status: 'VERIFIED', notes: { $not: new RegExp(`^${DEPOSIT_ADJUSTED_NOTE}`) }, ...(until ? { paymentDate: { $lt: dayRange(until).end } } : {}) } },
     { $lookup: { from: RentDue.collection.name, localField: 'rentDue', foreignField: '_id', as: 'due' } },
     { $unwind: '$due' },
     { $match: { 'due.billingMonth': { $in: months } } },
@@ -42,12 +44,15 @@ export const collectionRows = async ({ organization, propertyIds, months }) => {
   for (const d of deposits) {
     // A deposit kept before parts were recorded has one date and one amount.
     const parts = d.receipts?.length ? d.receipts.map((r) => [r.receivedOn, r.amount]) : [[d.receivedOn, d.amount]]
-    for (const [day, amount] of parts) if (wanted.has(monthOfDay(day))) add(monthOfDay(day), d.property, 'security', amount)
+    for (const [day, amount] of parts) if (wanted.has(monthOfDay(day)) && (!until || String(day) <= until)) add(monthOfDay(day), d.property, 'security', amount)
   }
   return [...rows.values()]
 }
 
-export const collectedIn = (rows, month, property = null) =>
-  rows.filter((r) => r.month === month && (!property || r.property === String(property))).reduce((sum, r) => sum + r.rent + r.security, 0)
+const pick = (rows, month, property) => rows.filter((r) => r.month === month && (!property || r.property === String(property)))
+// Rent collected for a month's bills: the money that counts as earned.
+export const rentCollectedIn = (rows, month, property = null) => pick(rows, month, property).reduce((sum, r) => sum + r.rent, 0)
+// Security received in a month: held for residents, shown apart and never counted as income.
+export const securityReceivedIn = (rows, month, property = null) => pick(rows, month, property).reduce((sum, r) => sum + r.security, 0)
 
 export const monthDayRange = (month) => ({ from: dayRange(`${month}-01`).start })

@@ -18,6 +18,11 @@ const adjustmentSchema = new mongoose.Schema(
     recoveredAmount: { type: Number, default: 0, min: 0 },
     status: { type: String, enum: ['OPEN', 'APPLIED'], default: 'OPEN', index: true },
 
+    // ADVANCE only: it leaves the cash the day it is given, so it is saved at once as a Salary expense.
+    method: { type: String, enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER', null], default: null },
+    givenBy: { type: String, trim: true, maxlength: 100, default: null },
+    expense: { type: mongoose.Schema.Types.ObjectId, ref: 'Expense', default: null },
+
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true }

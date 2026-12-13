@@ -34,15 +34,10 @@ export function hasPermission(user, permission) {
 
   if (user.role === ROLES.TENANT) return false
 
+  // The list from /auth/me is final, even when empty: no falling back to everything the role could have.
   const granted = user.permissions
 
-  if (Array.isArray(granted) && granted.length) {
-    return granted.includes(permission)
-  }
-
-  const ceiling = capabilityPermissions(user.role)
-
-  return ceiling ? ceiling.includes(permission) : false
+  return Array.isArray(granted) ? granted.includes(permission) : false
 }
 
 export function can(user, permission) {

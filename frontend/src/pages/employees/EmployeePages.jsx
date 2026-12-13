@@ -11,10 +11,14 @@ import { asArray } from '../../utils/collections'
 import { daysInMonth, thisMonth, todayText, WEEKDAYS } from '../../utils/dates'
 import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
+import { can } from '../../config/authz'
+import { PERMISSIONS } from '../../config/permissions'
 import { DateInput } from '../../components/ui/DateInput'
 
 const DESIGNATIONS = ['Cook', 'Cleaner', 'Security guard', 'Warden', 'Manager', 'Electrician', 'Plumber', 'Driver', 'Helper']
-const isOwner = (user) => user?.role === 'BUSINESS_OWNER'
+// Adding employees, salaries and advances: the owner, or a manager the owner allowed (checked per property by the server).
+const canPay = (user) => can(user, PERMISSIONS.MANAGE_PAYROLL)
+const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['BANK_TRANSFER', 'Bank transfer'], ['OTHER', 'Other']]
 const payLabel = (e) => (e.payType === 'DAILY' ? `${formatINR(e.salary)} / day` : `${formatINR(e.salary)} / month`)
 
 function usePropertyChoice() {
@@ -37,13 +41,13 @@ export function EmployeeListPage() {
     queryKey: ['employees', { current, status }],
     queryFn: () => employeeApi.list({ status, ...(current ? { propertyId: current } : {}) }),
   })
-  const showPay = isOwner(user)
+  const showPay = canPay(user)
 
   return (
     <div>
       <PageHeader
         title="Employees"
-        description="Cooks, guards, cleaners and everyone else on your payroll."
+        description="Cooks, guards, cleaners and everyone else on your payroll. They do not need to sign in. To let someone use the app, add them as a manager."
         actions={showPay ? <Link to="/employees/new"><Button>Add employee</Button></Link> : null}
       />
       <div className="mb-4 max-w-xs">
@@ -63,7 +67,7 @@ export function EmployeeListPage() {
           { key: 'name', header: 'Name' },
           { key: 'designation', header: 'Role' },
           { key: 'property', header: 'Property', render: (e) => e.property?.name },
-          ...(showPay ? [{ key: 'salary', header: 'Pay', render: payLabel }] : []),
+          ...(showPay ? [{ key: 'salary', header: 'Pay', render: (e) => (e.salary == null ? '—' : payLabel(e)) }] : []),
           { key: 'joinDate', header: 'Joined', render: (e) => formatDate(e.joinDate) },
           { key: 'status', header: 'Status', render: (e) => <Badge tone={e.status === 'ACTIVE' ? 'success' : 'neutral'}>{e.status === 'ACTIVE' ? 'Working' : 'Left'}</Badge> },
         ]}
@@ -157,23 +161,31 @@ export function EmployeeDetailPage() {
   const { id } = useParams()
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
-  const owner = isOwner(user)
   const month = thisMonth()
   const employee = useQuery({ queryKey: ['employee', id], queryFn: () => employeeApi.get(id) })
+  // The server leaves out salary figures for anyone who may not handle salaries at this employee's property.
+  const mayPay = canPay(user) && employee.data?.salary != null
   const records = useQuery({ queryKey: ['attendance-month', id, month], queryFn: () => attendanceApi.month({ employeeId: id, month }) })
-  const adjustments = useQuery({ queryKey: ['adjustments', id], queryFn: () => payrollApi.adjustments({ employeeId: id }), enabled: owner })
+  const adjustments = useQuery({ queryKey: ['adjustments', id], queryFn: () => payrollApi.adjustments({ employeeId: id }), enabled: mayPay })
   const [adjOpen, setAdjOpen] = useState(false)
-  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText() })
+  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), method: 'CASH', givenBy: user?.name || '' })
   const [leftOpen, setLeftOpen] = useState(false)
 
   const addAdj = useMutation({
-    mutationFn: () => payrollApi.addAdjustment({ employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date }),
-    onSuccess: () => { toast.success('Entry added.'); setAdjOpen(false); setAdj({ ...adj, amount: '', reason: '' }); qc.invalidateQueries({ queryKey: ['adjustments', id] }) },
+    mutationFn: () => payrollApi.addAdjustment({
+      employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date,
+      ...(adj.type === 'ADVANCE' ? { method: adj.method, givenBy: adj.givenBy || null } : {}),
+    }),
+    onSuccess: () => {
+      toast.success(adj.type === 'ADVANCE' ? 'Advance saved and added to expenses.' : 'Entry added.')
+      setAdjOpen(false); setAdj({ ...adj, amount: '', reason: '' })
+      qc.invalidateQueries({ queryKey: ['adjustments', id] }); qc.invalidateQueries({ queryKey: ['expenses'] })
+    },
     onError: (e) => toast.error(e.message),
   })
   const removeAdj = useMutation({
     mutationFn: (adjId) => payrollApi.removeAdjustment(adjId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['adjustments', id] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['adjustments', id] }); qc.invalidateQueries({ queryKey: ['expenses'] }) },
     onError: (e) => toast.error(e.message),
   })
   const setStatus = useMutation({
@@ -195,7 +207,7 @@ export function EmployeeDetailPage() {
       <PageHeader
         title={e.name}
         description={`${e.designation} · ${e.property?.name}`}
-        actions={owner ? (
+        actions={mayPay ? (
           <div className="flex gap-2">
             <Link to={`/employees/${id}/edit`}><Button variant="secondary">Edit</Button></Link>
             <Button variant="secondary" onClick={() => (e.status === 'ACTIVE' ? setLeftOpen(true) : setStatus.mutate('ACTIVE'))}>
@@ -205,7 +217,7 @@ export function EmployeeDetailPage() {
         ) : null}
       />
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Pay</p><p className="mt-1 font-display text-2xl">{owner ? payLabel(e) : '—'}</p></Card>
+        <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Pay</p><p className="mt-1 font-display text-2xl">{mayPay ? payLabel(e) : '—'}</p></Card>
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Joined</p><p className="mt-1 font-display text-2xl">{formatDate(e.joinDate)}</p><p className="text-xs text-ink-600">{e.phone || 'No phone saved'}</p></Card>
         <Card className="p-5"><p className="text-xs uppercase tracking-[0.14em] text-ink-400">Weekly off</p><p className="mt-1 font-display text-2xl">{e.weeklyOff == null ? 'None' : WEEKDAYS[e.weeklyOff]}</p><Badge tone={e.status === 'ACTIVE' ? 'success' : 'neutral'}>{e.status === 'ACTIVE' ? 'Working' : `Left ${e.leftDate ? formatDate(e.leftDate) : ''}`}</Badge></Card>
       </div>
@@ -230,7 +242,7 @@ export function EmployeeDetailPage() {
         <p className="mt-3 text-xs text-ink-600">P present · A absent · H half day · L paid leave · W weekly off. Days with no entry count as present for monthly salaries.</p>
       </Card>
 
-      {owner ? (
+      {mayPay ? (
         <Card className="p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -244,7 +256,7 @@ export function EmployeeDetailPage() {
             emptyTitle="Nothing yet"
             columns={[
               { key: 'date', header: 'Date', render: (a) => formatDate(a.date) },
-              { key: 'type', header: 'Type', render: (a) => <Badge tone={a.type === 'BONUS' ? 'success' : a.type === 'ADVANCE' ? 'warning' : 'danger'}>{a.type}</Badge> },
+              { key: 'type', header: 'Type', render: (a) => <Badge tone={a.type === 'BONUS' ? 'success' : a.type === 'ADVANCE' ? 'warning' : 'danger'}>{{ ADVANCE: 'Advance', BONUS: 'Bonus', DEDUCTION: 'Deduction' }[a.type]}</Badge> },
               { key: 'amount', header: 'Amount', render: (a) => formatINR(a.amount) },
               { key: 'reason', header: 'Reason', render: (a) => a.reason || '—' },
               { key: 'status', header: 'Status', render: (a) => (a.status === 'APPLIED' ? 'Settled' : a.type === 'ADVANCE' && a.recoveredAmount ? `${formatINR(a.recoveredAmount)} recovered` : 'Pending') },
@@ -264,8 +276,21 @@ export function EmployeeDetailPage() {
             </Select>
           </Field>
           <Field label="Amount (₹)" required><Input type="number" min="1" value={adj.amount} onChange={(ev) => setAdj({ ...adj, amount: ev.target.value })} /></Field>
-          <Field label="Date"><DateInput value={adj.date} onChange={(ev) => setAdj({ ...adj, date: ev.target.value })} /></Field>
+          <Field label="Date"><DateInput value={adj.date} max={todayText()} onChange={(ev) => setAdj({ ...adj, date: ev.target.value })} /></Field>
           <Field label="Reason"><Input value={adj.reason} onChange={(ev) => setAdj({ ...adj, reason: ev.target.value })} /></Field>
+          {adj.type === 'ADVANCE' ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Given as">
+                  <Select value={adj.method} onChange={(ev) => setAdj({ ...adj, method: ev.target.value })}>
+                    {METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Given by"><Input value={adj.givenBy} onChange={(ev) => setAdj({ ...adj, givenBy: ev.target.value })} /></Field>
+              </div>
+              <p className="text-xs text-ink-600">The advance is saved as a Salary expense today. It is taken back from the next salaries, so the salary paid later is only the rest.</p>
+            </>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAdjOpen(false)}>Cancel</Button>
             <Button loading={addAdj.isPending} disabled={!adj.amount} onClick={() => addAdj.mutate()}>Add</Button>
@@ -290,20 +315,22 @@ const MARKS = [['PRESENT', 'P', 'Present'], ['ABSENT', 'A', 'Absent'], ['HALF_DA
 
 export function AttendancePage() {
   const qc = useQueryClient()
-  const { properties, propertyId, setPropertyId } = usePropertyChoice()
+  const properties = asArray(useQuery({ queryKey: ['properties'], queryFn: propertyApi.list }).data)
+  // Empty means "All properties": one sheet with everyone the user may see.
+  const [propertyId, setPropertyId] = useState('')
   const [date, setDate] = useState(todayText())
   const [marks, setMarks] = useState({})
+  const scope = propertyId ? { propertyId } : {}
   const sheet = useQuery({
     queryKey: ['attendance', propertyId, date],
-    queryFn: () => attendanceApi.sheet({ propertyId, date }),
-    enabled: Boolean(propertyId),
+    queryFn: () => attendanceApi.sheet({ ...scope, date }),
   })
   const rows = asArray(sheet.data)
 
   useEffect(() => setMarks(Object.fromEntries(rows.map((r) => [r.employeeId, r.status]))), [sheet.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
-    mutationFn: () => attendanceApi.save({ propertyId, date, entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] || null })) }),
+    mutationFn: () => attendanceApi.save({ ...scope, date, entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] || null })) }),
     onSuccess: () => { toast.success('Attendance saved.'); qc.invalidateQueries({ queryKey: ['attendance'] }); qc.invalidateQueries({ queryKey: ['attendance-month'] }) },
     onError: (e) => toast.error(e.message),
   })
@@ -314,6 +341,7 @@ export function AttendancePage() {
       <PageHeader title="Attendance" description="Mark who came today. Days left blank count as present for monthly salaries." actions={<Button loading={save.isPending} disabled={!rows.length} onClick={() => save.mutate()}>Save attendance</Button>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
+          <option value="">All properties</option>
           {properties.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </Select>
         <DateInput value={date} max={todayText()} onChange={(e) => setDate(e.target.value)} />
@@ -326,12 +354,13 @@ export function AttendancePage() {
       ) : null}
       <Card className="divide-y divide-line">
         {sheet.isLoading ? <p className="p-5 text-sm text-ink-600">Loading…</p> : null}
-        {!sheet.isLoading && !rows.length ? <p className="p-8 text-center text-sm text-ink-400">No employees for this property yet. <Link to="/employees" className="text-brand hover:underline">Add employees</Link></p> : null}
+        {!sheet.isLoading && !rows.length ? <p className="p-8 text-center text-sm text-ink-400">No one worked on this day. <Link to="/employees" className="text-brand hover:underline">Add employees</Link></p> : null}
         {rows.map((r) => (
           <div key={r.employeeId} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <p className="font-medium text-ink-950">{r.name}</p>
-              <p className="text-xs text-ink-600">{r.designation}{r.weeklyOff === new Date(`${date}T00:00:00`).getDay() ? ' · weekly off today' : ''}</p>
+              <p className="text-xs text-ink-600">{r.designation}{r.left ? ' · has left since' : ''}{r.weeklyOff === new Date(`${date}T00:00:00`).getDay() ? ' · weekly off that day' : ''}</p>
+              {!propertyId && r.propertyName ? <p className="text-xs text-ink-400">{r.propertyName}</p> : null}
             </div>
             <div className="flex gap-1.5" role="group" aria-label={`Attendance for ${r.name}`}>
               {MARKS.map(([s, short, label]) => (

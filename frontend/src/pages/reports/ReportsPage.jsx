@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, Download, FileSignature, FileText, IdCard, IndianRupee, Wallet } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, BedDouble, CalendarClock, CheckCircle2, Clock, Download, FileSignature, FileText, IdCard, IndianRupee, ShieldCheck, Wallet, Wrench } from 'lucide-react'
 import { propertyApi, reportApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, TableSkeleton, Tabs } from '../../components/ui'
 import { Empty, Panel, Stat } from '../../components/dashboard/parts'
@@ -23,6 +23,7 @@ const KYC = { VERIFIED: ['Verified', 'success'], SUBMITTED: ['Waiting for check'
 const SIGN = { SIGNED: ['Signed', 'success'], AWAITING_COUNTERSIGN: ['Needs your signature', 'warning'], AWAITING_RESIDENT: ['Resident to sign', 'warning'], NOT_MADE: ['Not made', 'danger'] }
 const ENDING = { ENDED: ['Already ended', 'danger'], IN_30: ['Ends in 30 days', 'warning'], IN_60: ['Ends in 31–60 days', 'warning'], LATER: ['Later', 'success'], NO_DATE: ['No end date', 'neutral'] }
 const METHODS = { UPI: 'UPI', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CARD: 'Card', OTHER: 'Other' }
+const LATE = [['LATE_7', '1–7 days late'], ['LATE_30', '8–30 days late'], ['LATE_MORE', 'More than 30 days']]
 const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
 
 // Tappable counts that filter the list below.
@@ -39,11 +40,12 @@ function Chips({ options, counts, value, onChange, total }) {
 }
 
 // A share of a whole with the figure written beside it.
-function Meter({ label, part, whole, tone = 'bg-success' }) {
+function Meter({ label, part, whole, tone = 'bg-success', money = false }) {
   const pct = whole ? Math.round((part / whole) * 100) : 0
+  const show = (n) => (money ? formatINR(n) : n)
   return (
     <div>
-      <p className="mb-1 flex justify-between gap-2 text-sm"><span className="text-ink-700">{label}</span><span className="tabular font-bold text-ink-950">{part} of {whole} · {pct}%</span></p>
+      <p className="mb-1 flex flex-wrap justify-between gap-x-2 text-sm"><span className="text-ink-700">{label}</span><span className="tabular font-bold text-ink-950">{show(part)} of {show(whole)} · {pct}%</span></p>
       <div className="h-2.5 overflow-hidden rounded-full bg-ink-100" aria-hidden="true"><div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
     </div>
   )
@@ -95,12 +97,44 @@ function People({ name, rows, columns, filter }) {
   )
 }
 
+// "₹X more than Nov" / "₹X less than Nov" / "Same as Nov"; " (so far)" while the month is still running.
+const shortMonth = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
+const compareText = (now, before, previousMonth, running) => {
+  const name = shortMonth(previousMonth)
+  const text = now === before ? `Same as ${name}` : `${formatINR(Math.abs(now - before))} ${now > before ? 'more' : 'less'} than ${name}`
+  return running ? `${text} (so far)` : text
+}
+const twoLines = (first, second) => <>{first}{second ? <span className="block">{second}</span> : null}</>
+
+// One row per property with a Total row and a download. `columns` are [key, label, money?].
+function ByProperty({ title, name, rows, columns }) {
+  if (!rows?.length) return null
+  const total = Object.fromEntries(columns.map(([key]) => [key, rows.reduce((sum, r) => sum + (r[key] || 0), 0)]))
+  const show = (value, money) => (money ? formatINR(value || 0) : value || 0)
+  const plain = [...rows, { property: 'Total', ...total }].map((r) => ({ ...r, ...Object.fromEntries(columns.map(([key, , money]) => [key, money ? r[key] || 0 : r[key] || 0])) }))
+  return (
+    <Panel title={title} action={<Button variant="secondary" size="sm" onClick={() => downloadCsv(name, [['property', 'Property'], ...columns.map(([key, label]) => [key, label])], plain)}><Download size={15} /> CSV</Button>}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-ink-600"><th className="py-1 pr-3">Property</th>{columns.map(([key, label]) => <th key={key} className="py-1 pl-3 text-right">{label}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => <tr key={r.property} className="border-t border-line"><td className="py-1.5 pr-3">{r.property}</td>{columns.map(([key, , money]) => <td key={key} className="tabular py-1.5 pl-3 text-right">{show(r[key], money)}</td>)}</tr>)}
+            <tr className="border-t-2 border-line font-bold text-ink-950"><td className="py-1.5 pr-3">Total</td>{columns.map(([key, , money]) => <td key={key} className="tabular py-1.5 pl-3 text-right">{show(total[key], money)}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  )
+}
+
 const state = (map) => (row) => <Badge tone={map[row.state]?.[1]}>{map[row.state]?.[0] || row.state}</Badge>
 const yes = (value) => (value ? <span className="text-success">Yes</span> : <span className="font-semibold text-danger">Missing</span>)
 
-function Rent({ data, month, onMonth }) {
+function Rent({ data, month, onMonth, running }) {
   const user = useAuthStore((s) => s.user)
   const [filter, setFilter] = useState('')
+  const [late, setLate] = useState('')
+  const vs = (now, before) => compareText(now, before, data.previous.month, running)
   const billed = data.rows.length - (data.counts.NOT_BILLED || 0)
   const canRaise = can(user, PERMISSIONS.VIEW_DUES) && can(user, PERMISSIONS.ADD_DUES)
   return (
@@ -117,20 +151,32 @@ function Rent({ data, month, onMonth }) {
         </Card>
       ) : null}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat icon={IndianRupee} tone="blue" label="Rent for the month" value={formatINR(data.billed)} hint={`${billed} residents`} />
-        <Stat icon={CheckCircle2} tone="green" label="Collected" value={formatINR(data.collected)} hint={`${data.counts.PAID || 0} paid in full`} colorValue />
+        <Stat icon={IndianRupee} tone="blue" label="Rent for the month" value={formatINR(data.billed)} hint={twoLines(`${billed} residents`, vs(data.billed, data.previous.billed))} />
+        <Stat icon={CheckCircle2} tone="green" label="Collected" value={formatINR(data.collected)} hint={twoLines(`${data.counts.PAID || 0} paid in full`, vs(data.collected, data.previous.collected))} colorValue />
         <Stat icon={Clock} tone="orange" label="Still pending" value={formatINR(data.pending)} hint={`${(data.counts.UNPAID || 0) + (data.counts.PARTIAL || 0) + (data.counts.OVERDUE || 0)} not fully paid`} />
         <Stat icon={AlertTriangle} tone="red" label="Overdue residents" value={data.counts.OVERDUE || 0} hint="Past the due date" colorValue={Boolean(data.counts.OVERDUE)} />
       </div>
       <Card className="grid gap-3 p-4">
         <Meter label="Residents who have paid in full" part={data.counts.PAID || 0} whole={billed} />
-        <Meter label="Money collected (₹ thousands)" part={Math.round(data.collected / 1000)} whole={Math.round(data.billed / 1000)} />
+        <Meter label="Rent collected" part={data.collected} whole={data.billed} money />
+        <p className="text-xs text-ink-600">Counts payments that are verified against this month’s rent, whenever they came in. Security is not included.</p>
       </Card>
+      <div className="grid grid-cols-3 gap-2 sm:gap-3" role="group" aria-label="How late overdue rent is">
+        {LATE.map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={late === key} onClick={() => setLate((now) => (now === key ? '' : key))} className={`rounded-xl border p-3 text-left ${late === key ? 'border-danger bg-danger-bg' : 'border-line bg-card hover:border-danger'}`}>
+            <span className="block text-xs font-semibold text-ink-600">{label}</span>
+            <span className="tabular mt-1 block text-lg font-bold text-ink-950">{data.late[key].count} <span className="text-xs font-medium text-ink-600">resident{data.late[key].count === 1 ? '' : 's'}</span></span>
+            <span className="tabular block text-sm font-semibold text-danger">{formatINR(data.late[key].amount)}</span>
+          </button>
+        ))}
+      </div>
+      <ByProperty title="By property" name={`rent-by-property-${month}`} rows={data.byProperty} columns={[['rent', 'Rent', true], ['collected', 'Collected', true], ['pending', 'Pending', true], ['overdue', 'Overdue residents']]} />
       <Chips options={RENT} counts={data.counts} total={data.rows.length} value={filter} onChange={setFilter} />
-      <People name={`rent-${month}`} rows={data.rows} filter={(r) => !filter || r.state === filter} columns={[
+      <People name={`rent-${month}`} rows={data.rows} filter={(r) => (!filter || r.state === filter) && (!late || r.late === late)} columns={[
         ['amount', 'Rent', (r) => formatINR(r.amount)], ['paid', 'Paid', (r) => formatINR(r.paid)],
         ['balance', 'Pending', (r) => <strong className={r.balance ? 'text-danger' : ''}>{formatINR(r.balance)}</strong>],
         ['dueDate', 'Due date', (r) => (r.dueDate ? formatDate(r.dueDate) : '—'), (r) => (r.dueDate ? formatDate(r.dueDate) : '')],
+        ['daysLate', 'Days late', (r) => (r.daysLate ? <span className="font-semibold text-danger">{r.daysLate}</span> : '—'), (r) => r.daysLate || ''],
         ['state', 'Status', state(RENT), (r) => RENT[r.state]?.[0]],
       ]} />
     </div>
@@ -204,20 +250,27 @@ function Ranking({ rows, money = false, label = words }) {
   )
 }
 
-function Money({ data, month }) {
+function Money({ data, month, previousMonth, running }) {
   const chart = useChartColors()
   const dark = useThemeStore((s) => s.theme) === 'dark'
-  const colors = { collection: dark ? '#6b8cf0' : '#4169e1', expenses: dark ? '#b36f12' : '#c2680c' }
-  const lines = [['collection', 'Collection'], ['expenses', 'Expenses']].filter(([key]) => data.months[0] && key in data.months[0])
-  const short = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
+  const colors = { rent: dark ? '#6b8cf0' : '#4169e1', expenses: dark ? '#b36f12' : '#c2680c' }
+  const hasRent = Boolean(data.months[0] && 'rent' in data.months[0])
+  const hasSpent = Boolean(data.months[0] && 'expenses' in data.months[0])
+  const bars = [hasRent && ['rent', 'Rent'], hasSpent && ['expenses', 'Expenses']].filter(Boolean)
   const now = data.months.at(-1) || {}
+  const before = data.months.find((m) => m.month === previousMonth) || {}
+  const vs = (key) => compareText(now[key] || 0, before[key] || 0, previousMonth, running)
+  const table = data.months.map((m) => ({ ...m, left: (m.rent || 0) - (m.expenses || 0) }))
+  const columns = [['month', 'Month'], hasRent && ['rent', 'Rent'], hasRent && ['security', 'Security'], hasSpent && ['expenses', 'Expenses'], hasRent && hasSpent && ['left', 'Left']].filter(Boolean)
   return (
     <div className="grid grid-cols-1 gap-4">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-        {'collection' in now ? <Stat icon={Wallet} tone="blue" label="Collected" value={formatINR(now.collection)} hint={`Rent ${formatINR(now.rent || 0)} + security ${formatINR(now.security || 0)}`} /> : null}
-        {'expenses' in now ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={monthLabel(month)} /> : null}
-        {'collection' in now && 'expenses' in now ? <Stat icon={CheckCircle2} tone="green" label="Left" value={formatINR(now.collection - now.expenses)} hint="Collection minus expenses" colorValue={now.collection >= now.expenses} /> : null}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {hasRent ? <Stat icon={Wallet} tone="blue" label="Rent collected" value={formatINR(now.rent)} hint={vs('rent')} /> : null}
+        {hasRent ? <Stat icon={ShieldCheck} tone="purple" label="Security received" value={formatINR(now.security)} hint="Held for residents, not income" /> : null}
+        {hasSpent ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={vs('expenses')} /> : null}
+        {hasRent && hasSpent ? <Stat icon={CheckCircle2} tone={now.rent >= now.expenses ? 'green' : 'red'} label="Left" value={formatINR(now.rent - now.expenses)} hint="Rent collected minus spent" colorValue /> : null}
       </div>
+      {hasRent ? <p className="text-xs text-ink-600">Rent collected counts rent paid for this month’s bills, whenever it came in. Security received is money held for residents and is given back, so it is shown apart and not counted in “Left”.</p> : null}
       {data.advance ? (
         <Panel title="Advance rent">
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -230,30 +283,68 @@ function Money({ data, month }) {
           </dl>
         </Panel>
       ) : null}
-      <Panel title="Last six months">
-        <div className="mb-2 flex gap-4">{lines.map(([key, label]) => <span key={key} className="inline-flex items-center gap-1.5 text-xs text-ink-700"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colors[key] }} aria-hidden="true" />{label}</span>)}</div>
+      <Panel title="Last six months" action={<Button variant="secondary" size="sm" onClick={() => downloadCsv(`money-${month}`, columns, table.map((m) => ({ ...m, month: monthLabel(m.month) })))}><Download size={15} /> CSV</Button>}>
+        <div className="mb-2 flex gap-4">{bars.map(([key, label]) => <span key={key} className="inline-flex items-center gap-1.5 text-xs text-ink-700"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colors[key] }} aria-hidden="true" />{label}</span>)}</div>
         <div className="h-64">
           <ResponsiveContainer>
             <BarChart data={data.months} margin={{ top: 8, right: 4, left: -8, bottom: 0 }} barGap={2}>
               <CartesianGrid vertical={false} stroke={chart.line} />
-              <XAxis dataKey="month" tickFormatter={short} tick={{ fill: chart.text, fontSize: 12 }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="month" tickFormatter={shortMonth} tick={{ fill: chart.text, fontSize: 12 }} axisLine={false} tickLine={false} />
               <YAxis tickFormatter={shortINR} width={56} tick={{ fill: chart.text, fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip cursor={{ fill: chart.cursor }} labelFormatter={monthLabel} formatter={(v, label) => [formatINR(v), label]} contentStyle={{ borderRadius: 12, border: '1px solid var(--color-line)', background: 'var(--color-paper)', color: 'var(--color-ink-950)', fontSize: 12 }} />
-              {lines.map(([key, label]) => <Bar key={key} dataKey={key} name={label} fill={colors[key]} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />)}
+              {bars.map(([key, label]) => <Bar key={key} dataKey={key} name={label} fill={colors[key]} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />)}
             </BarChart>
           </ResponsiveContainer>
         </div>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-ink-600"><th className="py-1">Month</th>{lines.map(([key, label]) => <th key={key} className="py-1 text-right">{label}</th>)}</tr></thead>
-            <tbody>{data.months.map((m) => <tr key={m.month} className="border-t border-line"><td className="py-1.5">{monthLabel(m.month)}</td>{lines.map(([key]) => <td key={key} className="tabular py-1.5 text-right">{formatINR(m[key])}</td>)}</tr>)}</tbody>
+            <thead><tr className="text-left text-xs text-ink-600">{columns.map(([key, label]) => <th key={key} className={`py-1 ${key === 'month' ? 'pr-3' : 'pl-3 text-right'}`}>{label}</th>)}</tr></thead>
+            <tbody>
+              {table.map((m) => (
+                <tr key={m.month} className="border-t border-line">
+                  {columns.map(([key]) => (key === 'month'
+                    ? <td key={key} className="whitespace-nowrap py-1.5 pr-3">{monthLabel(m.month)}</td>
+                    : <td key={key} className={`tabular py-1.5 pl-3 text-right ${key === 'left' && m.left < 0 ? 'font-semibold text-danger' : ''}`}>{formatINR(m[key])}</td>))}
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       </Panel>
+      <ByProperty title="By property" name={`money-by-property-${month}`} rows={data.byProperty} columns={[hasRent && ['rent', 'Rent', true], hasRent && ['security', 'Security', true], hasSpent && ['spent', 'Spent', true]].filter(Boolean)} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title={`Spent on · ${monthLabel(month)}`}><Ranking rows={data.byCategory} money /></Panel>
         <Panel title={`Collected by · ${monthLabel(month)}`}><Ranking rows={data.byMethod} money label={(m) => METHODS[m] || words(m)} /></Panel>
       </div>
+    </div>
+  )
+}
+
+function Beds({ beds, security }) {
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {beds ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <Stat icon={BedDouble} tone="blue" label="Occupied" value={beds.occupied} hint={`${beds.notice} on notice`} />
+            <Stat icon={CheckCircle2} tone="green" label="Vacant" value={beds.vacant} hint="Free to book" />
+            <Stat icon={CalendarClock} tone="orange" label="Booked" value={beds.booked} hint="Held for someone moving in" />
+            <Stat icon={Wrench} tone="red" label="Under maintenance" value={beds.maintenance} hint="Cannot be booked" />
+          </div>
+          <Card className="p-4"><Meter label="Beds with someone living there" part={beds.occupied} whole={beds.total} tone="bg-info" /></Card>
+          <ByProperty title="Beds by property" name="beds-by-property" rows={beds.byProperty} columns={[['total', 'Beds'], ['occupied', 'Occupied'], ['vacant', 'Vacant'], ['booked', 'Booked'], ['maintenance', 'Maintenance']]} />
+        </>
+      ) : null}
+      {security ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+            <Stat icon={ShieldCheck} tone="purple" label="Security held now" value={formatINR(security.heldNow)} hint={`${security.residents} resident${security.residents === 1 ? '' : 's'} · to be given back`} />
+            <Stat icon={IndianRupee} tone="blue" label="Used for rent" value={formatINR(security.used)} hint="Taken from security for unpaid rent" />
+            <Stat icon={Clock} tone="orange" label="Still to receive" value={formatINR(security.toReceive)} hint="Agreed but not paid yet" />
+          </div>
+          <ByProperty title="Security by property" name="security-by-property" rows={security.byProperty} columns={[['residents', 'Residents'], ['heldNow', 'Held now', true], ['used', 'Used for rent', true], ['toReceive', 'Still to receive', true]]} />
+        </>
+      ) : null}
     </div>
   )
 }
@@ -266,9 +357,14 @@ function Work({ complaints, funnel, month }) {
         <Panel title={`Leads in ${monthLabel(month)}`} to="/enquiries" className="lg:col-span-2">
           <div className="grid gap-3">
             <p className="text-sm text-ink-700"><strong className="text-ink-950">{funnel.leads}</strong> new lead{funnel.leads === 1 ? '' : 's'} · <strong className="text-ink-950">{funnel.lost}</strong> lost</p>
+            <p className="text-xs text-ink-600">These count only the leads that came in this month.</p>
             <Meter label="Saw a room" part={funnel.visited} whole={funnel.leads} tone="bg-info" />
             <Meter label="Booked" part={funnel.booked} whole={funnel.leads} tone="bg-info" />
             <Meter label="Moved in" part={funnel.movedIn} whole={funnel.leads} />
+            <p className="text-sm text-ink-700">In {monthLabel(month)} in all: <strong className="text-ink-950">{funnel.bookingsInMonth}</strong> {funnel.bookingsInMonth === 1 ? 'booking' : 'bookings'} and <strong className="text-ink-950">{funnel.moveInsInMonth}</strong> {funnel.moveInsInMonth === 1 ? 'move-in' : 'move-ins'}, including leads from earlier months.</p>
+            <div>
+              <Button variant="secondary" size="sm" disabled={!funnel.rows.length} onClick={() => downloadCsv(`leads-${month}`, [['name', 'Name'], ['phone', 'Mobile'], ['property', 'Property'], ['source', 'Came from'], ['status', 'Status'], ['cameOn', 'Came in on']], funnel.rows.map((r) => ({ ...r, source: words(r.source), status: words(r.status), cameOn: formatDate(r.cameOn) })))}><Download size={15} /> Download leads (CSV)</Button>
+            </div>
           </div>
         </Panel>
       ) : null}
@@ -297,6 +393,7 @@ export function ReportsPage() {
     data?.documents && { id: 'documents', label: 'Documents' },
     data?.agreements && { id: 'agreements', label: 'Agreements' },
     data?.money && { id: 'money', label: 'Money' },
+    (data?.beds || data?.security) && { id: 'beds', label: 'Beds & security' },
     (data?.complaints || data?.funnel) && { id: 'work', label: 'Leads & complaints' },
   ].filter(Boolean)
   const tab = tabs.some((t) => t.id === params.get('tab')) ? params.get('tab') : tabs[0]?.id
@@ -318,10 +415,11 @@ export function ReportsPage() {
         <>
           <div className="mb-4 overflow-x-auto"><Tabs value={tab} onChange={(next) => setParams((now) => { const p = new URLSearchParams(now); p.set('tab', next); return p }, { replace: true })} tabs={tabs} /></div>
           <div className={query.isPlaceholderData ? 'opacity-60' : ''}>
-            {tab === 'rent' ? <Rent data={data.rent} month={data.month} onMonth={setMonth} /> : null}
+            {tab === 'rent' ? <Rent data={data.rent} month={data.month} onMonth={setMonth} running={data.running} /> : null}
             {tab === 'documents' ? <Documents data={data.documents} /> : null}
             {tab === 'agreements' ? <Agreements data={data.agreements} /> : null}
-            {tab === 'money' ? <Money data={data.money} month={data.month} /> : null}
+            {tab === 'money' ? <Money data={data.money} month={data.month} previousMonth={data.previousMonth} running={data.running} /> : null}
+            {tab === 'beds' ? <Beds beds={data.beds} security={data.security} /> : null}
             {tab === 'work' ? <Work complaints={data.complaints} funnel={data.funnel} month={data.month} /> : null}
           </div>
         </>

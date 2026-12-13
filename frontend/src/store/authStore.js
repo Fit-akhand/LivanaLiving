@@ -6,6 +6,17 @@ import { homePath } from '../config/authz'
 import { toast } from './toastStore'
 import { queryClient } from '../app/queryClient'
 
+// Sign-in answers carry the person but not their permissions; /auth/me has both, so load it once more.
+const withPermissions = async (user) => {
+  if (!user || Array.isArray(user.permissions) || user.role === 'BUSINESS_OWNER' || user.role === 'LANDLORD' || user.role === 'TENANT') return user
+  try {
+    const full = await authApi.me()
+    return full && typeof full === 'object' ? full : { ...user, permissions: [] }
+  } catch {
+    return { ...user, permissions: [] }
+  }
+}
+
 export const useAuthStore = create((set, get) => ({
   user: null,
 
@@ -56,7 +67,7 @@ export const useAuthStore = create((set, get) => ({
   },
 
   login: async (payload) => {
-    const user = await authApi.login(payload)
+    const user = await withPermissions(await authApi.login(payload))
     markSessionFresh()
 
     set({
@@ -69,7 +80,7 @@ export const useAuthStore = create((set, get) => ({
   },
 
   loginDemo: async (role) => {
-    const user = await authApi.demo(role)
+    const user = await withPermissions(await authApi.demo(role))
     markSessionFresh()
 
     set({

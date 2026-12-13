@@ -7,6 +7,14 @@ import StaffAssignment from '../models/StaffAssignment.js'
 
 import { PERMISSIONS } from '../constants/permissions.js'
 import { expenseChanges } from '../utils/expenseSummary.js'
+import { todayInIndia } from '../utils/passRules.js'
+
+// Money is already spent when it is recorded, so an expense is never dated after today in India.
+export const assertExpenseDateNotAhead = (value) => {
+  if (value == null) return
+  const date = new Date(value)
+  if (!Number.isNaN(date.getTime()) && todayInIndia(date) > todayInIndia()) throw createError('The expense date cannot be after today.', 400)
+}
 
 // --------------------------------------------------
 // ERROR
@@ -168,6 +176,8 @@ export const createExpense = async ({
     permission:
       PERMISSIONS.ADD_EXPENSES,
   })
+
+  assertExpenseDateNotAhead(expenseDate)
 
   const expense =
     await Expense.create({
@@ -542,6 +552,8 @@ export const updateExpense = async ({
     'paidTo',
     'otherType',
   ]
+
+  assertExpenseDateNotAhead(expenseData.expenseDate)
 
   // "What type" belongs to Other only: it is needed then and cleared otherwise.
   const becomes = expenseData.category ?? expense.category

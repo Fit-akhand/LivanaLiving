@@ -29,10 +29,11 @@ export const employeeListQuerySchema = z.object({
   status: z.enum(['ACTIVE', 'LEFT']).optional(),
 })
 
-export const attendanceSheetQuerySchema = z.object({ propertyId: id, date: dateText })
+// No property means every employee the user may see.
+export const attendanceSheetQuerySchema = z.object({ propertyId: id.optional(), date: dateText })
 
 export const saveAttendanceSchema = z.object({
-  propertyId: id,
+  propertyId: id.optional(),
   date: dateText,
   entries: z.array(z.object({
     employeeId: id,
@@ -50,7 +51,10 @@ export const createAdjustmentSchema = z.object({
   reason: z.string().trim().max(200).optional().nullable(),
   date: dateText,
   month: monthText.optional(),
-}).strict()
+  // ADVANCE only: how the money was given, and by whom.
+  method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).optional(),
+  givenBy: z.string().trim().max(100).optional().nullable(),
+}).strict().refine((body) => body.type !== 'ADVANCE' || body.method, { message: 'Say how the advance was given.', path: ['method'] })
 
 export const adjustmentListQuerySchema = z.object({ employeeId: id.optional(), month: monthText.optional() })
 

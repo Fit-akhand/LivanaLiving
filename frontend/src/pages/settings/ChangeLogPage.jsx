@@ -12,10 +12,11 @@ const FILTERS = [
   { value: 'PRICES', label: 'Prices' },
   { value: 'PAYMENT_DETAILS', label: 'Payment details' },
   { value: 'ACCESS', label: 'Maintenance access' },
+  { value: 'SALARY', label: 'Employees & salary' },
 ]
 const BADGES = {
   TENANT: 'Resident', ROOM: 'Room', RENT: 'Rent', SECURITY: 'Security', PRICE: 'Price',
-  PAYMENT_DETAILS: 'Payment details', ACCESS: 'Maintenance access', OTHER: 'Other',
+  PAYMENT_DETAILS: 'Payment details', ACCESS: 'Maintenance access', SALARY: 'Employees & salary', OTHER: 'Other',
 }
 const LABELS = {
   name: 'Name', phone: 'Mobile', email: 'Email', gender: 'Gender', address: 'Address', monthlyRent: 'Monthly rent', dueDay: 'Due day',

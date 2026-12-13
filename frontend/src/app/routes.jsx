@@ -183,17 +183,19 @@ export function AppRoutes() {
             <Route path="/profile" element={<ProfilePage />} />
             <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER]} />}>
               <Route path="/notification-settings" element={<NotificationSettingsPage />} />
-              <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
-              <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
               <Route path="/rent-rules" element={<RentRulesPage />} />
               <Route path="/change-log" element={<ChangeLogPage />} />
               <Route path="/document-templates" element={<TemplatePage />} />
               <Route path="/public-page" element={<ListingPage />} />
               <Route path="/prices" element={<PricingPage />} />
               <Route path="/deposits" element={<DepositListPage />} />
+              <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
+            </Route>
+            <Route element={<RoleRoute permission={PERMISSIONS.MANAGE_PAYROLL} />}>
+              <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
+              <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
               <Route path="/payroll" element={<PayrollPage />} />
               <Route path="/payroll/:id" element={<PayslipPage />} />
-              <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
             </Route>
             <Route element={<RoleRoute permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
               <Route path="/reconcile" element={<ReconcilePage />} />
@@ -306,9 +308,9 @@ export function AppRoutes() {
             </Route>
 
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_STAFF} />}>
-              <Route path="/staff" element={<StaffListPage />} />
-              <Route path="/staff/new" element={<StaffFormPage />} />
-              <Route path="/staff/:staffId" element={<StaffDetailPage />} />
+              {/* Staff sign-ins are no longer used: old links go to Employees. */}
+              <Route path="/staff" element={<Navigate to="/employees" replace />} />
+              <Route path="/staff/*" element={<Navigate to="/employees" replace />} />
             </Route>
 
             <Route path="/reports" element={<ReportsPage />} />

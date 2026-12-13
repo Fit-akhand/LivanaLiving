@@ -213,7 +213,7 @@ function ExpenseForm({ expense }) {
             <Field label="Paid by">
               <FilterPills label="Payment method" options={methodOptions} value={form.paymentMethod} onChange={(v) => setForm({ ...form, paymentMethod: v })} />
             </Field>
-            <Field label="Date"><DateInput value={form.expenseDate} onChange={set('expenseDate')} /></Field>
+            <Field label="Date" hint="Money already spent: today or an earlier day."><DateInput value={form.expenseDate} max={todayIndia()} onChange={set('expenseDate')} /></Field>
             <Field label="Paid to / where" hint="Shop, person or place. For example: Sharma Electricals, Kitchen, Room 101."><Input maxLength={120} value={form.paidTo} onChange={set('paidTo')} /></Field>
             <Field label="What was it for"><Textarea maxLength={500} placeholder="Short note about this expense…" value={form.description} onChange={set('description')} /></Field>
           </> : null}

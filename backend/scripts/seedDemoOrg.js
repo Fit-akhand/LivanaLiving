@@ -156,9 +156,10 @@ for (const [i, x] of allTenants.entries()) {
 // --- expenses, complaints, announcements --------------------------------------------------------
 const props = await Property.find({ organization: org._id })
 const CATS = [['ELECTRICITY', 14000, 26000], ['WATER', 2500, 6000], ['INTERNET', 5500, 8500], ['FOOD', 30000, 60000], ['MAINTENANCE', 6000, 18000], ['SALARY', 40000, 95000], ['CLEANING', 6000, 12000], ['SUPPLIES', 3000, 9000]]
+// Money is spent before it is recorded: this month's expenses stop at today, so the dashboard and reports agree.
 for (const p of props) for (const bm of MONTHS) {
   const [y, m] = bm.split('-').map(Number)
-  for (const [category, lo, hi] of CATS) await Expense.create({ organization: org._id, property: p._id, category, amount: Math.round((lo + rnd() * (hi - lo)) / 50) * 50, paymentMethod: pick(['UPI', 'CASH', 'BANK_TRANSFER']), expenseDate: new Date(y, m - 1, 2 + Math.floor(rnd() * 25)), description: `${category[0]}${category.slice(1).toLowerCase()} - ${bm}`, recordedBy: owner._id })
+  for (const [category, lo, hi] of CATS) await Expense.create({ organization: org._id, property: p._id, category, amount: Math.round((lo + rnd() * (hi - lo)) / 50) * 50, paymentMethod: pick(['UPI', 'CASH', 'BANK_TRANSFER']), expenseDate: new Date(Math.min(new Date(y, m - 1, 2 + Math.floor(rnd() * 25)), Date.now())), description: `${category[0]}${category.slice(1).toLowerCase()} - ${bm}`, recordedBy: owner._id })
 }
 const COMPLAINTS = [['Wi-Fi is slow in the evening', 'WIFI', 'HIGH'], ['AC not cooling', 'AC', 'HIGH'], ['Bathroom tap leaking', 'PLUMBING', 'MEDIUM'], ['Room not cleaned today', 'CLEANING', 'LOW'], ['Tube light flickering', 'ELECTRICAL', 'MEDIUM'], ['Wardrobe lock broken', 'FURNITURE', 'LOW'], ['Main gate security issue', 'SECURITY', 'URGENT'], ['Window glass cracked', 'MAINTENANCE', 'MEDIUM'], ['Water heater not working', 'ELECTRICAL', 'HIGH'], ['Hot water timing request', 'OTHER', 'LOW']]
 const STATUS = ['OPEN', 'OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']

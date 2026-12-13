@@ -1001,13 +1001,15 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     const { start, end } = monthRange(month)
     const org = (await mongoose.models.Property.findById(ids.property)).organization
     const total = async (Model, match, expression = '$amount') => (await Model.aggregate([{ $match: { organization: org, ...match } }, { $group: { _id: null, v: { $sum: expression } } }]))[0]?.v || 0
-    // A month's collection: rent paid for that month's bills (whenever paid) plus security received in it.
+    // A month's collection is rent paid for that month's bills (whenever paid). Security received is shown
+    // apart: it is held for the resident and is not income.
     const rentFor = (await Payment.find({ organization: org, status: 'VERIFIED', notes: { $ne: 'Adjusted from security deposit' } }).populate('rentDue', 'billingMonth').lean())
       .filter((p) => p.rentDue?.billingMonth === month).reduce((s, p) => s + p.amount, 0)
     const securityIn = (await mongoose.models.Deposit.find({ organization: org }).lean())
       .flatMap((d) => (d.receipts?.length ? d.receipts.map((r) => [r.receivedOn, r.amount]) : [[d.receivedOn, d.amount]]))
       .filter(([day]) => String(day).startsWith(month)).reduce((s, [, amount]) => s + amount, 0)
-    assert.equal(home.collection.total, rentFor + securityIn)
+    assert.equal(home.collection.total, rentFor)
+    assert.equal(home.collection.security, securityIn)
     assert.equal(home.expenses.total, await total(Expense, { status: 'ACTIVE', expenseDate: { $gte: start, $lt: end } }))
     assert.equal(home.net.total, home.collection.total - home.expenses.total)
     // Only bills due up to the month chosen at the top.

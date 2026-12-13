@@ -913,8 +913,8 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     assert.equal(await M.RentDue.countDocuments({ tenant: b.tenant._id, billingMonth: '2032-03' }), 1, 'never twice')
   })
 
-  it('counts a month as its bills’ rent plus the security received in it', async () => {
-    const { collectionRows, collectedIn } = await import('../src/services/monthlyCollection.js')
+  it('counts a month’s rent collected for its bills, and keeps security apart', async () => {
+    const { collectionRows, rentCollectedIn, securityReceivedIn } = await import('../src/services/monthlyCollection.js')
     const t = await mkTenant('Collection Person', '9000000504')
     const due = await mkDue(t, '2033-01')
     const by = (await ownerUser())._id
@@ -925,8 +925,11 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     await pay({ amount: 700, status: 'REJECTED' })
     await mongoose.models.Deposit.create({ organization: ids.org, property: ids.property, tenant: t.tenant._id, amount: 2000, receivedOn: '2033-01-15', method: 'CASH', receipts: [{ amount: 2000, method: 'CASH', receivedOn: '2033-01-15' }] })
     const rows = await collectionRows({ organization: oid(ids.org), propertyIds: [oid(ids.property)], months: ['2032-12', '2033-01'] })
-    assert.equal(collectedIn(rows, '2033-01', ids.property), 8000, 'rent paid early counts in its own month, with the security received')
-    assert.equal(collectedIn(rows, '2032-12', ids.property), 0, 'the day the money came does not decide the month')
+    assert.equal(rentCollectedIn(rows, '2033-01', ids.property), 6000, 'rent paid early counts in its own month; security is not rent')
+    assert.equal(securityReceivedIn(rows, '2033-01', ids.property), 2000, 'security received is shown apart')
+    assert.equal(rentCollectedIn(rows, '2032-12', ids.property), 0, 'the day the money came does not decide the month')
+    const early = await collectionRows({ organization: oid(ids.org), propertyIds: [oid(ids.property)], months: ['2033-01'], until: '2033-01-10' })
+    assert.deepEqual([rentCollectedIn(early, '2033-01'), securityReceivedIn(early, '2033-01')], [6000, 0], 'until counts only money in by that day')
   })
 
   it('lets the owner or a manager fix a wrong payment, and keeps what it was', async () => {
@@ -1025,6 +1028,14 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     assert.deepEqual([moved.category, moved.otherType], ['MILK', null], 'leaving Other clears the type')
     assert.equal((await call('manager', 'PUT', path, { category: 'OTHER' })).status, 400)
     assert.equal((await call('manager', 'PUT', path, { category: 'OTHER', otherType: 'Repairs' })).status, 200)
+
+    // Money is already spent when it is recorded: no expense dated after today, new or edited.
+    const { addDays } = await import('../src/utils/passRules.js')
+    const ahead = await make({ expenseDate: addDays(ids.today, 2) })
+    assert.equal(ahead.status, 400)
+    assert.equal(ahead.message, 'The expense date cannot be after today.')
+    assert.equal((await call('manager', 'PUT', path, { expenseDate: addDays(ids.today, 2) })).status, 400, 'nor moved ahead later')
+    assert.equal((await make({ expenseDate: addDays(ids.today, -2) })).status, 201, 'an earlier day is fine')
   })
 
   it('lets everyone change their own name, email, phone and picture, never their role', async () => {
@@ -1217,17 +1228,28 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
     assert.equal(await M.User.countDocuments({ phone: manager.phone }), 1)
     who.manager = generateAccessToken(await M.User.findById(manager._id))
 
-    // Staff (the owner, or a manager who manages staff).
+    // Two managers added by phone alone: both can set a password, and neither gets an e-mail field.
+    for (const [name, phone] of [['Phone Only One', '9000000781'], ['Phone Only Two', '9000000782']]) {
+      const invite = await ok('owner', 'POST', '/managers/invitations', { managerName: name, phone, email: '', propertyId: ids.property, permissions: ['VIEW_TENANTS'] })
+      const joined = await call('nobody', 'POST', `/managers/invitations/${tokenOf(invite.invitationLink)}/activate`, { password: 'Phone-only-pass-1', confirmPassword: 'Phone-only-pass-1' })
+      assert.equal(joined.status, 201, `${name}: ${joined.message}`)
+      const raw = await mongoose.connection.db.collection('users').findOne({ phone })
+      assert.equal('email' in raw, false, `${name} has no e-mail field`)
+    }
+
+    // Staff sign-ins are no longer used: no new one is made, re-invited or switched on. Existing ones are left alone.
     const staff = await M.User.findOne({ email: 'staff@livana-e2e.test' })
-    const StaffAssignment = mongoose.models.StaffAssignment
-    const staffRights = (await StaffAssignment.findOne({ staff: staff._id, status: 'ACTIVE' })).permissions
-    assert.equal((await call('resident', 'POST', `/staff/${staff._id}/reinvite`)).status, 403)
-    const again = await ok('manager', 'POST', `/staff/${staff._id}/reinvite`)
-    assert.equal((await call('staff', 'GET', '/auth/me')).status, 401)
-    assert.equal((await call('nobody', 'POST', '/staff/invitations/activate', { token: tokenOf(again.invitationLink), password: 'Staff-new-pass-1' })).status, 201)
-    assert.equal(await login('staff@livana-e2e.test', 'Staff-new-pass-1'), 200)
-    assert.deepEqual((await StaffAssignment.findOne({ staff: staff._id, status: 'ACTIVE' })).permissions, staffRights)
-    who.staff = generateAccessToken(await M.User.findById(staff._id))
+    const retired = 'Staff sign-ins are no longer used. Add the person as an employee, or as a manager if they need to sign in.'
+    for (const [as, method, path, body] of [
+      ['manager', 'POST', `/staff/${staff._id}/reinvite`],
+      ['owner', 'POST', '/staff', { name: 'New Staff', phone: '9000000777', propertyId: ids.property }],
+      ['nobody', 'POST', '/staff/invitations/activate', { token: 'x'.repeat(40), password: 'Staff-new-pass-1' }],
+      ['owner', 'PATCH', `/staff/${(await mongoose.models.StaffAssignment.findOne({ staff: staff._id }))._id}/status`, { status: 'ACTIVE' }],
+    ]) {
+      const answer = await call(as, method, path, body)
+      assert.deepEqual([answer.status, answer.message], [410, retired], path)
+    }
+    assert.equal((await call('staff', 'GET', '/auth/me')).status, 200, 'an existing staff sign-in is not touched')
 
     // A resident whose account is already in use.
     const resident = await M.User.findOne({ email: 'resident@livana-e2e.test' })

@@ -18,12 +18,15 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
 
+    // Optional but unique. Someone added by phone alone keeps no e-mail field at all: a stored null or ""
+    // would clash with the next such person in the unique index.
     email: {
       type: String,
       trim: true,
       lowercase: true,
       unique: true,
       sparse: true,
+      set: (value) => (value == null || String(value).trim() === '' ? undefined : value),
     },
 
     passwordHash: {

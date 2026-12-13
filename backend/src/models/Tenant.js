@@ -273,6 +273,9 @@ tenantSchema.index({
 
 tenantSchema.index({ organization: 1, 'kyc.status': 1 })
 
+// The reports read the people living at a property now.
+tenantSchema.index({ organization: 1, property: 1, status: 1 })
+
 // One account per tenant, checked only for tenants that have one.
 tenantSchema.index(
   { user: 1 },
