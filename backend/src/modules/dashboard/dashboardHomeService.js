@@ -151,7 +151,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     tenantIds.length ? Tenant.find({ ...scoped(tenantIds), status: { $in: ['ACTIVE', 'NOTICE_PERIOD'] } }).select('status').lean() : [],
     complaintIds.length ? Complaint.find({ ...scoped(complaintIds), status: { $nin: CLOSED_COMPLAINTS } }).select('priority').lean() : [],
     bookingIds.length ? Booking.countDocuments({ ...scoped(bookingIds), status: { $in: OPEN_BOOKING_STATUSES } }) : 0,
-    staffIds.length ? Employee.countDocuments({ ...scoped(staffIds), status: 'ACTIVE' }) : 0,
+    staffIds.length ? Employee.countDocuments({ organization: user.organization, $or: [{ property: { $in: staffIds } }, { worksAt: { $in: staffIds } }], status: 'ACTIVE' }) : 0,
     bookingIds.length ? Enquiry.countDocuments({ ...scoped(bookingIds), status: 'NEW' }) : 0,
   ])
 

@@ -158,7 +158,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.MANAGE_FOOD_MENU]: 'Manage food menu',
   [PERMISSIONS.SEND_ANNOUNCEMENT]: 'Send announcements',
   [PERMISSIONS.VIEW_STAFF]: 'View employees & attendance',
-  [PERMISSIONS.MANAGE_STAFF]: 'Mark attendance',
+  [PERMISSIONS.MANAGE_STAFF]: 'Mark attendance, keep employee details',
   [PERMISSIONS.MANAGE_PAYROLL]: 'Add employees, pay salaries & advances',
 }
 

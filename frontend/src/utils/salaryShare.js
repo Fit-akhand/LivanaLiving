@@ -25,6 +25,7 @@ export const salaryMessage = (p) => {
     p.bonus ? `Bonus: ${rupees(p.bonus)}` : null,
     p.deductions ? `Deductions: − ${rupees(p.deductions)}` : null,
     p.advanceRecovered ? `Advance taken back: − ${rupees(p.advanceRecovered)}` : null,
+    p.alreadyPaid ? `Already paid: − ${rupees(p.alreadyPaid)}` : null,
     `Net pay: ${rupees(p.netPay)}`,
     paidLine(p),
   ].filter(Boolean).join('\n')
@@ -38,7 +39,7 @@ export const whatsappLink = (p) => `https://wa.me/${whatsappNumber(p.employee?.p
 export const SALARY_COLUMNS = [
   ['employee', 'Employee'], ['role', 'Role'], ['property', 'Property'], ['daysPaid', 'Days paid'], ['daysInMonth', 'Days in month'],
   ['present', 'Present'], ['half', 'Half days'], ['absent', 'Absent'], ['leave', 'Paid leave'], ['earned', 'Earned (₹)'], ['bonus', 'Bonus (₹)'],
-  ['deductions', 'Deductions (₹)'], ['advance', 'Advance taken back (₹)'], ['net', 'Net pay (₹)'], ['status', 'Status'],
+  ['deductions', 'Deductions (₹)'], ['advance', 'Advance taken back (₹)'], ['already', 'Already paid (₹)'], ['net', 'Net pay (₹)'], ['status', 'Status'],
   ['paidOn', 'Paid on'], ['paidBy', 'Paid by'], ['reference', 'Reference'],
 ]
 
@@ -48,7 +49,7 @@ const sentence = (word) => word.charAt(0).toUpperCase() + word.slice(1)
 export const salaryRows = (payrolls) => payrolls.map((p) => ({
   employee: p.employee?.name || '', role: p.employee?.designation || '', property: p.property?.name || '',
   daysPaid: p.payableDays, daysInMonth: p.daysInMonth, present: p.presentDays, half: p.halfDays, absent: p.absentDays, leave: p.paidLeaves,
-  earned: whole(p.grossPay), bonus: whole(p.bonus), deductions: whole(p.deductions), advance: whole(p.advanceRecovered), net: whole(p.netPay),
+  earned: whole(p.grossPay), bonus: whole(p.bonus), deductions: whole(p.deductions), advance: whole(p.advanceRecovered), already: whole(p.alreadyPaid), net: whole(p.netPay),
   status: p.status === 'PAID' ? 'Paid' : 'To pay', paidOn: p.status === 'PAID' ? dmy(p.paidOn) : '',
   paidBy: p.status === 'PAID' ? sentence(PAID_BY[p.paymentMethod] || 'other') : '', reference: p.reference || '',
 }))

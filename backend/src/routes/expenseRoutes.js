@@ -26,6 +26,7 @@ import {
 } from '../validators/expenseValidator.js'
 import { getExpenseBreakdown, getExpenseSummary } from '../services/expenseSummaryService.js'
 import { payerChoices, payersUsed } from '../services/expensePayerService.js'
+import { salaryInPayroll, salaryPeople } from '../services/salaryEntryService.js'
 import { addBill, findBill, removeBill } from '../services/expenseService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { kycUpload } from '../middlewares/kycUpload.js'
@@ -67,6 +68,10 @@ router.get(
 
 // What a total is made of: by type, then who was paid, then each payment.
 router.get('/breakdown', protect, validateQuery(periodQuery), handle((req) => getExpenseBreakdown({ user: req.user, ...req.validatedQuery })))
+
+// The people a Salary entry can be for, and whether that month is already in Payroll.
+router.get('/salary-people', protect, validateQuery(z.object({ propertyId: objectId })), handle((req) => salaryPeople({ user: req.user, ...req.validatedQuery })))
+router.get('/salary-in-payroll', protect, validateQuery(z.object({ employeeId: objectId, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.') })), handle((req) => salaryInPayroll({ user: req.user, ...req.validatedQuery })))
 
 // Who can be chosen as the spender at one property, and who appears on entries (for the filter).
 router.get('/payers', protect, validateQuery(z.object({ propertyId: objectId })), handle((req) => payerChoices({ user: req.user, ...req.validatedQuery })))

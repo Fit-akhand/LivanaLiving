@@ -29,13 +29,14 @@ export const getPropertyCards = async (user) => {
     Room.find({ ...scope, deletedAt: null }).select('property floor').lean(),
     Tenant.find({ ...scope, status: { $in: ['ACTIVE', 'NOTICE_PERIOD'] } }).select('property status').lean(),
     PropertyManagerAssignment.find({ property: { $in: ids }, status: 'ACTIVE' }).populate('manager', 'name phone status').lean(),
-    Employee.find({ ...scope, status: 'ACTIVE' }).select('property').lean(),
+    // A manager counts at every property they look after.
+    Employee.find({ organization: user.organization, status: 'ACTIVE', $or: [{ property: { $in: ids } }, { worksAt: { $in: ids } }] }).select('property worksAt').lean(),
     Complaint.find({ ...scope, status: OPEN_COMPLAINT }).select('property').lean(),
   ])
   const details = new Map(properties.map((p) => [id(p), p]))
   const roomCount = countBy(rooms, 'property')
   const residentCount = countBy(residents, 'property')
-  const employeeCount = countBy(employees, 'property')
+  const employeeCount = countBy(employees.flatMap((e) => [e.property, ...(e.worksAt || [])]).map((property) => ({ property })), 'property')
   const complaintCount = countBy(complaints, 'property')
 
   return home.properties.map((row) => {

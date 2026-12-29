@@ -6,8 +6,8 @@ import Property from '../models/Property.js'
 import Expense from '../models/Expense.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
-import { calculatePayroll } from './payrollCalculator.js'
 import { payerFor } from './expensePayerService.js'
+import { figuresFor, refreshDrafts, stillOwed } from './salaryMoney.js'
 import { recordChange } from './changeLogService.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { previousMonth } from '../modules/reports/reportRules.js'
@@ -21,12 +21,12 @@ const isOwner = (user) => user.role === 'BUSINESS_OWNER'
 const dmy = (day) => (day ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : '')
 const rupees = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`
 const monthWords = (month) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-const rate = (e) => `${rupees(e.salary)} a ${e.payType === 'DAILY' ? 'day' : 'month'}`
+const rate = (e) => (e.salary == null ? 'salary not confirmed' : `${rupees(e.salary)} a ${e.payType === 'DAILY' ? 'day' : 'month'}`)
 const reasonOf = (text) => (text ? ` (${text})` : '')
 
 // What each kind of work needs from a manager on that property. The owner can do everything.
 //   view       – see employees and attendance
-//   attendance – mark attendance
+//   attendance – mark attendance, and keep personal details and documents (no pay)
 //   payroll    – add and edit employees, salaries, advances, bonuses and deductions, and pay salaries
 const NEEDS = {
   view: [PERMISSIONS.VIEW_STAFF, PERMISSIONS.MANAGE_STAFF, PERMISSIONS.MANAGE_PAYROLL],
@@ -65,72 +65,126 @@ const notAfterToday = (day, message = 'The date cannot be after today.') => {
   if (day && day > todayInIndia()) throw fail(message)
 }
 
-// Salary figures go only to people who may handle salaries for that employee's property.
-const salaryShown = async (user) => {
-  const allowed = await allowedProperties(user, 'payroll')
-  return (employee) => allowed === null || allowed.includes(id(employee.property))
+// Every property a person works at: the one that pays them, and for a manager the others too.
+const placesOf = (employee) => [id(employee.property), ...(employee.worksAt || []).map(id)]
+const atThese = (properties) => (properties ? { $or: [{ property: { $in: properties } }, { worksAt: { $in: properties } }] } : {})
+const worksWhere = (employee, allowed) => allowed === null || placesOf(employee).some((p) => allowed.includes(p))
+
+// Loads one employee this user may do `need` for. Pay is checked at the property that pays them.
+export const employeeFor = async (user, employeeId, need, select = '') => {
+  if (!user.organization) throw fail('User is not associated with an organization.')
+  const employee = await Employee.findOne({ _id: employeeId, organization: user.organization }).select(select)
+  if (!employee) throw fail('Employee not found.', 404)
+  const allowed = await allowedProperties(user, need)
+  const ok = need === 'payroll' ? allowed === null || allowed.includes(id(employee.property)) : worksWhere(employee, allowed)
+  if (!ok) throw fail(need === 'payroll' ? PAYROLL_REFUSED : 'You do not have permission to do this.', 403)
+  return employee
 }
-const withoutSalary = (employee) => {
-  const { salary: _s, payType: _p, ...rest } = employee.toObject ? employee.toObject() : employee
-  return rest
+
+const PAY = ['salary', 'payType', 'owedAtLeaving', 'leftMarkedAt', 'stillToPay']
+const PERSONAL = ['address', 'dateOfBirth', 'familyContact', 'idType', 'idLast4', 'notes', 'documents']
+const without = (row, names) => Object.fromEntries(Object.entries(row).filter(([key]) => !names.includes(key)))
+
+// What each person may see: salary figures only with the right at the property that pays, personal details
+// and documents only for those who keep them.
+const viewerOf = async (user, rows) => {
+  const [pays, keeps] = [await allowedProperties(user, 'payroll'), await allowedProperties(user, 'attendance')]
+  const mayPay = (e) => pays === null || pays.includes(id(e.property))
+  const owed = await stillOwed(rows.filter(mayPay))
+  return (employee) => {
+    const { photo: _photo, documents, ...plain } = employee.toObject ? employee.toObject() : employee
+    let row = {
+      ...plain,
+      documents: (documents || []).map(({ _id, kind, mimeType, uploadedAt, uploadedByName }) => ({ _id, kind, mimeType, uploadedAt, uploadedByName })),
+      stillToPay: owed.get(id(employee)) || 0, mayPay: mayPay(employee), mayKeep: worksWhere(employee, keeps),
+    }
+    if (!row.mayPay) row = without(row, PAY)
+    if (!row.mayKeep) row = without(row, PERSONAL)
+    return row
+  }
+}
+export const showEmployee = async (user, employee) => {
+  await employee.populate([{ path: 'property', select: 'name' }, { path: 'worksAt', select: 'name' }])
+  return (await viewerOf(user, [employee]))(employee)
 }
 
 // ---------------------------------------------------------------- employees
 
 export const listEmployees = async ({ user, propertyId, status }) => {
   const properties = await scopeFor(user, propertyId, 'view')
-  const filter = { organization: user.organization }
-  if (properties) filter.property = { $in: properties }
+  const filter = { organization: user.organization, ...atThese(properties) }
   if (status) filter.status = status
-  const rows = await Employee.find(filter).populate('property', 'name').sort({ status: 1, name: 1 })
-  const shows = await salaryShown(user)
-  return rows.map((e) => (shows(e) ? e : withoutSalary(e)))
+  const rows = await Employee.find(filter).populate('property', 'name').populate('worksAt', 'name').sort({ status: 1, name: 1 })
+  return rows.map(await viewerOf(user, rows))
 }
 
 export const getEmployee = async ({ user, employeeId }) => {
-  const employee = await Employee.findOne({ _id: employeeId, organization: user.organization }).populate('property', 'name')
-  if (!employee) throw fail('Employee not found.', 404)
-  await assertAccess(user, employee.property._id, 'view')
-  return (await salaryShown(user))(employee) ? employee : withoutSalary(employee)
+  return showEmployee(user, await employeeFor(user, employeeId, 'view'))
+}
+
+const noFutureBirth = (day) => { if (day && day >= todayInIndia()) throw fail('The date of birth must be in the past.') }
+
+const checkLeaving = (joinDate, leftDate) => {
+  notAfterToday(leftDate, 'The last working day cannot be after today.')
+  if (leftDate < joinDate) throw fail('The last working day is before the joining date.')
 }
 
 export const createEmployee = async ({ user, data }) => {
   const property = await assertAccess(user, data.propertyId, 'payroll')
-  const { propertyId, ...rest } = data
-  const employee = await Employee.create({ ...rest, organization: user.organization, property: propertyId })
-  await recordChange({ user, area: 'SALARY', property: propertyId, action: `Added ${employee.name} (${employee.designation}) at ${property.name}, ${rate(employee)}, from ${dmy(employee.joinDate)}.` })
-  return employee
+  const { propertyId, leftDate, owedAtLeaving, ...rest } = data
+  noFutureBirth(data.dateOfBirth)
+  // Someone who has already left, written down so what is owed to them can be paid.
+  if (leftDate) checkLeaving(data.joinDate, leftDate)
+  const employee = await Employee.create({
+    ...rest, organization: user.organization, property: propertyId,
+    ...(leftDate ? { status: 'LEFT', leftDate, owedAtLeaving: owedAtLeaving || 0, leftMarkedAt: new Date() } : {}),
+  })
+  await recordChange({ user, area: 'SALARY', property: propertyId, action: `Added ${employee.name} (${employee.designation}) at ${property.name}, ${rate(employee)}, from ${dmy(employee.joinDate)}.${leftDate ? ` Left on ${dmy(leftDate)}.` : ''}` })
+  return showEmployee(user, employee)
 }
 
 export const updateEmployee = async ({ user, employeeId, data }) => {
-  const employee = await Employee.findOne({ _id: employeeId, organization: user.organization })
-  if (!employee) throw fail('Employee not found.', 404)
-  await assertAccess(user, employee.property, 'payroll')
+  const employee = await employeeFor(user, employeeId, 'attendance')
   const { propertyId, ...rest } = data
-  if (propertyId && String(propertyId) !== String(employee.property)) {
+  noFutureBirth(data.dateOfBirth)
+  // A manager's name and phone belong to their sign-in.
+  if (employee.isManager && ['name', 'phone'].some((key) => rest[key] !== undefined && (rest[key] || null) !== (employee[key] || null))) {
+    throw fail("A manager's name and phone number are changed in Managers.", 409)
+  }
+  const moves = propertyId && String(propertyId) !== String(employee.property)
+  // Pay, the days that decide it, and the property that pays need the right to handle salaries.
+  if (moves || ['salary', 'payType', 'weeklyOff', 'joinDate'].some((key) => rest[key] !== undefined && rest[key] !== employee[key])) {
+    await assertAccess(user, employee.property, 'payroll')
+  }
+  if (moves) {
     await assertAccess(user, propertyId, 'payroll')
+    if (employee.isManager) employee.worksAt = placesOf(employee).filter((p) => p !== String(propertyId))
     employee.property = propertyId
   }
   const before = { salary: employee.salary, payType: employee.payType }
+  const details = [...PERSONAL, 'name', 'phone', 'designation'].filter((key) => rest[key] !== undefined && JSON.stringify(rest[key] ?? null) !== JSON.stringify((key === 'familyContact' ? employee.toObject().familyContact : employee[key]) ?? null))
   Object.assign(employee, rest)
   await employee.save()
+  if (details.length) await recordChange({ user, area: 'OTHER', property: employee.property, action: `Changed ${employee.name}'s employee details.` })
   if (before.salary !== employee.salary || before.payType !== employee.payType) {
-    await recordChange({ user, area: 'SALARY', property: employee.property, action: before.payType === employee.payType
+    await recordChange({ user, area: 'SALARY', property: employee.property, action: before.payType === employee.payType && before.salary != null && employee.salary != null
       ? `${employee.name}'s salary changed from ${rupees(before.salary)} to ${rate(employee)}.`
       : `${employee.name}'s salary changed from ${rate(before)} to ${rate(employee)}.` })
   }
-  return employee
+  return showEmployee(user, employee)
 }
 
-export const setEmployeeStatus = async ({ user, employeeId, status, leftDate }) => {
-  const employee = await Employee.findOne({ _id: employeeId, organization: user.organization })
-  if (!employee) throw fail('Employee not found.', 404)
-  await assertAccess(user, employee.property, 'payroll')
+export const setEmployeeStatus = async ({ user, employeeId, status, leftDate, owedAtLeaving }) => {
+  const employee = await employeeFor(user, employeeId, 'payroll')
   employee.status = status
   employee.leftDate = status === 'LEFT' ? leftDate || todayInIndia() : null
+  if (status === 'LEFT') checkLeaving(employee.joinDate, employee.leftDate)
+  employee.owedAtLeaving = status === 'LEFT' ? owedAtLeaving || 0 : 0
+  employee.leftMarkedAt = status === 'LEFT' ? new Date() : null
   await employee.save()
-  if (status === 'LEFT') await recordChange({ user, area: 'SALARY', property: employee.property, action: `${employee.name} left on ${dmy(employee.leftDate)}.` })
-  return employee
+  await refreshDrafts(employee._id, (employee.leftDate || todayInIndia()).slice(0, 7))
+  if (status === 'LEFT') await recordChange({ user, area: 'SALARY', property: employee.property, action: `${employee.name} left on ${dmy(employee.leftDate)}.${employee.owedAtLeaving ? ` Salary still to pay: ${rupees(employee.owedAtLeaving)}.` : ''}` })
+  return showEmployee(user, employee)
 }
 
 // --------------------------------------------------------------- attendance
@@ -142,8 +196,7 @@ const workedOn = (employee, date) => employee.joinDate <= date && (!employee.lef
 // days can be corrected. With no property chosen it lists everyone the user may see.
 export const getAttendanceSheet = async ({ user, propertyId, date }) => {
   const properties = await scopeFor(user, propertyId, 'view')
-  const filter = { organization: user.organization, joinDate: { $lte: date }, $or: [{ leftDate: null }, { leftDate: { $gte: date } }] }
-  if (properties) filter.property = { $in: properties }
+  const filter = { organization: user.organization, joinDate: { $lte: date }, $and: [{ $or: [{ leftDate: null }, { leftDate: { $gte: date } }] }, atThese(properties)] }
   const employees = await Employee.find(filter).populate('property', 'name').sort({ name: 1 }).lean()
   const records = await Attendance.find({ employee: { $in: employees.map((e) => e._id) }, date }).lean()
   const byEmployee = new Map(records.map((r) => [String(r.employee), r]))
@@ -165,8 +218,8 @@ export const saveAttendance = async ({ user, propertyId, date, entries }) => {
   for (const entry of entries) {
     const employee = byId.get(String(entry.employeeId))
     if (!employee) throw fail('Employee not found.', 404)
-    if (propertyId && id(employee.property) !== String(propertyId)) throw fail(`${employee.name} does not work at this property.`)
-    if (allowed !== null && !allowed.includes(id(employee.property))) throw fail('You do not have permission to do this.', 403)
+    if (propertyId && !placesOf(employee).includes(String(propertyId))) throw fail(`${employee.name} does not work at this property.`)
+    if (!worksWhere(employee, allowed)) throw fail('You do not have permission to do this.', 403)
     if (!workedOn(employee, date)) throw fail(`${employee.name} did not work here on that day.`)
   }
 
@@ -185,8 +238,7 @@ export const getAttendanceRegister = async ({ user, propertyId, month }) => {
   const properties = await scopeFor(user, propertyId, 'view')
   const first = `${month}-01`
   const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
-  const filter = { organization: user.organization, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }
-  if (properties) filter.property = { $in: properties }
+  const filter = { organization: user.organization, joinDate: { $lte: last }, $and: [{ $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }, atThese(properties)] }
   const employees = await Employee.find(filter).populate('property', 'name').sort({ name: 1 }).lean()
   const records = await Attendance.find({ employee: { $in: employees.map((e) => e._id) }, date: { $gte: first, $lte: last } }).select('employee date status').lean()
   const marks = new Map()
@@ -205,9 +257,7 @@ export const getAttendanceRegister = async ({ user, propertyId, month }) => {
 }
 
 export const getMonthAttendance = async ({ user, employeeId, month }) => {
-  const employee = await Employee.findOne({ _id: employeeId, organization: user.organization })
-  if (!employee) throw fail('Employee not found.', 404)
-  await assertAccess(user, employee.property, 'view')
+  await employeeFor(user, employeeId, 'view')
   return Attendance.find({ employee: employeeId, date: { $gte: `${month}-01`, $lte: `${month}-31` } }).sort({ date: 1 }).lean()
 }
 
@@ -226,6 +276,17 @@ export const listAdjustments = async ({ user, employeeId, month }) => {
   }
   if (month) filter.month = month
   return PayrollAdjustment.find(filter).populate('employee', 'name').sort({ date: -1 })
+}
+
+// Salary advances for the page: what was given, taken back, and is still to take back.
+export const listAdvances = async ({ user, propertyId, month }) => {
+  const properties = await scopeFor(user, propertyId, 'payroll')
+  if (properties && !properties.length) throw fail(PAYROLL_REFUSED, 403)
+  const rows = await PayrollAdjustment.find({ organization: user.organization, type: 'ADVANCE', ...(properties ? { property: { $in: properties } } : {}), ...(month ? { month } : {}) })
+    .populate('employee', 'name status').populate('property', 'name').populate('expense', 'paidBy.name').sort({ date: -1, _id: -1 }).lean()
+  const advances = rows.map(({ expense, ...a }) => ({ ...a, paidByName: expense?.paidBy?.name || a.givenBy || null, left: a.amount - a.recoveredAmount }))
+  const sum = (key) => advances.reduce((t, a) => t + a[key], 0)
+  return { advances, totals: { given: sum('amount'), takenBack: sum('recoveredAmount'), left: sum('left') } }
 }
 
 export const createAdjustment = async ({ user, data }) => {
@@ -254,11 +315,12 @@ export const createAdjustment = async ({ user, data }) => {
     const expense = await Expense.create({
       organization: user.organization, property: employee.property, category: 'SALARY', amount: data.amount,
       paymentMethod: method, expenseDate: new Date(`${data.date}T00:00:00+05:30`),
-      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`.slice(0, 500), paidTo: employee.name, paidBy, recordedBy: user._id,
+      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`.slice(0, 500), paidTo: employee.name, paidBy, salaryOf: { employee: employee._id, name: employee.name, month, source: 'ADVANCE' }, recordedBy: user._id,
     })
     adjustment.expense = expense._id
   }
   await adjustment.save()
+  await refreshDrafts(employee._id, month)
 
   const words = {
     ADVANCE: `Advance given to ${employee.name}: ${rupees(data.amount)}${reasonOf(data.reason)}.`,
@@ -279,17 +341,13 @@ export const deleteAdjustment = async ({ user, adjustmentId }) => {
     await Expense.updateOne({ _id: adjustment.expense, status: 'ACTIVE' }, { $set: { status: 'VOIDED', voidedBy: user._id, voidedAt: new Date(), voidReason: 'Advance removed' } })
   }
   await adjustment.deleteOne()
+  if (adjustment.employee) await refreshDrafts(adjustment.employee._id, adjustment.month)
   const kind = { ADVANCE: 'advance', BONUS: 'bonus', DEDUCTION: 'deduction' }[adjustment.type]
   await recordChange({ user, area: 'SALARY', property: adjustment.property, action: `Removed the ${kind} of ${rupees(adjustment.amount)} for ${adjustment.employee?.name || 'an employee'}.` })
   return { deleted: true }
 }
 
 // ------------------------------------------------------------------ payroll
-
-const advanceBalanceFor = async (employeeId, month) => {
-  const rows = await PayrollAdjustment.find({ employee: employeeId, type: 'ADVANCE', status: 'OPEN', month: { $lte: month } })
-  return rows.reduce((t, a) => t + a.amount - a.recoveredAmount, 0)
-}
 
 export const generatePayroll = async ({ user, month, propertyId }) => {
   const properties = await scopeFor(user, propertyId, 'payroll')
@@ -301,21 +359,21 @@ export const generatePayroll = async ({ user, month, propertyId }) => {
   let created = 0
   let updated = 0
   let locked = 0
+  const notConfirmed = []
   for (const employee of employees) {
     const existing = await Payroll.findOne({ employee: employee._id, month })
     if (existing?.status === 'PAID') { locked++; continue }
-
-    const [records, adjustments, advanceBalance] = await Promise.all([
-      Attendance.find({ employee: employee._id, date: { $gte: `${month}-01`, $lte: `${month}-31` } }).lean(),
-      PayrollAdjustment.find({ employee: employee._id, month, type: { $in: ['BONUS', 'DEDUCTION'] }, status: 'OPEN' }).lean(),
-      advanceBalanceFor(employee._id, month),
-    ])
-    const figures = calculatePayroll({ employee, month, records, adjustments, advanceBalance })
+    if (employee.salary == null) {
+      notConfirmed.push(employee.name)
+      if (existing) await existing.deleteOne() // worked out before the salary was emptied
+      continue
+    }
+    const figures = await figuresFor(employee, month)
 
     if (existing) { Object.assign(existing, figures); await existing.save(); updated++ }
     else { await Payroll.create({ ...figures, organization: user.organization, property: employee.property, employee: employee._id, month }); created++ }
   }
-  return { month, created, updated, locked }
+  return { month, created, updated, locked, notConfirmed }
 }
 
 export const listPayroll = async ({ user, month, propertyId }) => {
@@ -323,9 +381,13 @@ export const listPayroll = async ({ user, month, propertyId }) => {
   const filter = { organization: user.organization, month }
   if (properties) filter.property = { $in: properties }
   const rows = await Payroll.find(filter).populate('employee', 'name designation phone').populate('property', 'name').sort({ status: 1 })
+  // Left out until their salary is written down.
+  const unknown = await Employee.find({ organization: user.organization, ...(properties ? { property: { $in: properties } } : {}), salary: null, joinDate: { $lte: `${month}-31` }, $or: [{ leftDate: null }, { leftDate: { $gte: `${month}-01` } }] }).select('name').sort({ name: 1 }).lean()
+  const paidIds = new Set(rows.filter((r) => r.status === 'PAID').map((r) => id(r.employee)))
   const sum = (list, key = 'netPay') => list.reduce((t, r) => t + r[key], 0)
   return {
     payrolls: rows,
+    notConfirmed: unknown.filter((e) => !paidIds.has(id(e))).map((e) => ({ _id: e._id, name: e.name })),
     summary: {
       count: rows.length, totalNet: sum(rows), paid: sum(rows.filter((r) => r.status === 'PAID')),
       pending: sum(rows.filter((r) => r.status === 'DRAFT')), advanceRecovered: sum(rows, 'advanceRecovered'),
@@ -344,7 +406,7 @@ export const getPayrollDue = async ({ user, propertyId }) => {
   const first = `${month}-01`
   const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
   const scope = propertyId ? [String(propertyId)] : allowed
-  const filter = { organization: user.organization, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }] }
+  const filter = { organization: user.organization, joinDate: { $lte: last }, $or: [{ leftDate: null }, { leftDate: { $gte: first } }], salary: { $ne: null } }
   if (scope) filter.property = { $in: scope }
   const employees = await Employee.find(filter).select('_id').lean()
   const payrolls = await Payroll.find({ employee: { $in: employees.map((e) => e._id) }, month }).select('employee status netPay').lean()
@@ -399,7 +461,7 @@ export const payPayroll = async ({ user, payrollId, method, spentBy, reference, 
     ? await Expense.create({
         organization: payroll.organization, property: payroll.property, category: 'SALARY', amount: Math.round(payroll.netPay),
         paymentMethod: method === 'OTHER' ? 'OTHER' : method, expenseDate: new Date(`${date}T00:00:00+05:30`),
-        description: `Salary - ${payroll.employee.name} - ${payroll.month}`, paidTo: payroll.employee.name, paidBy,
+        description: `Salary - ${payroll.employee.name} - ${payroll.month}`, paidTo: payroll.employee.name, paidBy, salaryOf: { employee: payroll.employee._id, name: payroll.employee.name, month: payroll.month, source: 'PAYROLL' },
         transactionNumber: method === 'CASH' ? null : reference?.slice(0, 60) || null, recordedBy: user._id,
       })
     : null

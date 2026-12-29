@@ -5,7 +5,7 @@
 - Phase 3: Phone screens and even design - Done
 - Phase 4: Complaints, reminders, meals, room list, Excel import - Done
 - Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Done
-- Phase 6: Employees, advances and salary entries - Working
+- Phase 6: Employees, advances and salary entries - Done
 - Phase 7: Cash with managers and End of day - Not started
 - Phase 8: Accountant sign-in and checks - Not started
 - Phase 9: Bank statement and month end - Not started
@@ -20,3 +20,6 @@
 - Phase 4: new unique indexes are only on new, empty collections (reminder days, meals, room lists). Nothing to check.
 - Phase 5: the owner sets Rent rules → "Name for online payments" first. Until then online expenses show "Not written".
 - Phase 5: nothing old is changed. Older expenses from ₹500 without a bill will show "No bill", and who paid shows "Not written".
+- Phase 6: with the owner's yes, run `backend/scripts/addManagersToEmployees.js` on the live database: first as it is (it only looks), then with `--apply`. It gives each manager one employee record. Then write each manager's salary and joining date.
+- Phase 6: `checkBeforeIndexes.js` also counts sign-ins with two employee records. It must be 0.
+- Phase 6: "Mark attendance" now also shows employees' personal details and documents. Check which managers have it.

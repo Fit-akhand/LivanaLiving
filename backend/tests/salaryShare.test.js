@@ -37,7 +37,7 @@ describe('salary on WhatsApp', () => {
 describe('salary CSV', () => {
   it('has one row per employee with the listed columns', () => {
     const csv = toCsv(SALARY_COLUMNS, salaryRows([slip({ reference: 'R1', paymentMethod: 'BANK_TRANSFER' }), slip({ status: 'DRAFT', paidOn: null })])).split('\r\n')
-    assert.equal(csv[0], '"Employee","Role","Property","Days paid","Days in month","Present","Half days","Absent","Paid leave","Earned (₹)","Bonus (₹)","Deductions (₹)","Advance taken back (₹)","Net pay (₹)","Status","Paid on","Paid by","Reference"')
+    assert.equal(csv[0], '"Employee","Role","Property","Days paid","Days in month","Present","Half days","Absent","Paid leave","Earned (₹)","Bonus (₹)","Deductions (₹)","Advance taken back (₹)","Already paid (₹)","Net pay (₹)","Status","Paid on","Paid by","Reference"')
     assert.ok(csv[1].endsWith('"Paid","28/11/2026","Bank transfer","R1"'))
     assert.ok(csv[2].endsWith('"To pay","","",""'))
   })

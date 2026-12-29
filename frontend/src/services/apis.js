@@ -194,6 +194,8 @@ export const expenseApi = {
   payersUsed: (params) => get('/expenses/payers-used', params),
   addBill: async (id, file) => (await sendFile(`/expenses/${id}/bills`, await compressImage(file))).expense,
   removeBill: (id, billId) => mutate('delete', `/expenses/${id}/bills/${billId}`, undefined, 'expense'),
+  salaryPeople: (params) => get('/expenses/salary-people', params),
+  salaryInPayroll: (params) => get('/expenses/salary-in-payroll', params, 'payroll'),
   billUrl: (id, billId) => `${apiClient.defaults.baseURL}/expenses/${id}/bills/${billId}`,
 }
 
@@ -378,6 +380,11 @@ export const employeeApi = {
   create: (body) => mutate('post', '/employees', body, 'employee'),
   update: (id, body) => mutate('put', `/employees/${id}`, body, 'employee'),
   setStatus: (id, body) => mutate('patch', `/employees/${id}/status`, body, 'employee'),
+  photoUrl: (id, version) => `${apiClient.defaults.baseURL}/employees/${id}/photo?v=${encodeURIComponent(version)}`,
+  savePhoto: async (id, file) => (await sendFile(`/employees/${id}/photo`, await compressImage(file))).employee,
+  documentUrl: (id, docId) => `${apiClient.defaults.baseURL}/employees/${id}/documents/${docId}`,
+  addDocument: async (id, kind, file) => (await upload(`/employees/${id}/documents`, kind, await compressImage(file))).employee,
+  removeDocument: (id, docId) => mutate('delete', `/employees/${id}/documents/${docId}`, undefined, 'employee'),
 }
 
 export const attendanceApi = {
@@ -393,6 +400,7 @@ export const payrollApi = {
   generate: (body) => mutate('post', '/payroll/generate', body),
   get: (id) => get(`/payroll/${id}`, undefined, 'payroll'),
   pay: (id, body) => mutate('post', `/payroll/${id}/pay`, body, 'payroll'),
+  advances: (params) => get('/payroll/advances', params),
   adjustments: (params) => getList('/payroll/adjustments', params, 'adjustments'),
   addAdjustment: (body) => mutate('post', '/payroll/adjustments', body, 'adjustment'),
   removeAdjustment: (id) => apiClient.delete(`/payroll/adjustments/${id}`).then(unwrap),

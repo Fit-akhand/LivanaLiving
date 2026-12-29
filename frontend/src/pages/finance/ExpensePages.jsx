@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { StepActions, StepProgress } from '../../components/ui/Steps'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expenseApi, propertyApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, FilterPills, Input, PageHeader, Select, StatCard, TableSkeleton, Tabs, Textarea } from '../../components/ui'
@@ -10,6 +10,7 @@ import { Modal } from '../../components/modals/Modal'
 import { ExpenseSummary } from '../../components/money/ExpenseSummary'
 import { ExpenseBreakdown } from '../../components/money/ExpenseBreakdown'
 import { BillPicker, ExpenseBills } from '../../components/money/Bills'
+import { SalaryFor, useSalaryInPayroll, useSalaryPeople } from '../../components/money/SalaryFor'
 import { SpentBy, usePayers } from '../../components/money/SpentBy'
 import { toast } from '../../store/toastStore'
 import { useAuthStore } from '../../store/authStore'
@@ -153,9 +154,13 @@ function ExpenseForm({ expense }) {
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, enabled: !expense })
   const propertyList = asArray(properties.data)
   const autoPropertyId = currentPropertyId || (propertyList.length === 1 ? propertyList[0]._id : '')
+  // An employee's page opens this with ?property=…&salary=… to pay someone who left.
+  const [asked] = useSearchParams()
   const [form, setForm] = useState(() => ({
-    propertyId: '',
-    category: expense?.category || 'MAINTENANCE',
+    propertyId: (!expense && asked.get('property')) || '',
+    category: expense?.category || (asked.get('salary') ? 'SALARY' : 'MAINTENANCE'),
+    salaryEmployee: expense?.salaryOf?.employee || (!expense && asked.get('salary')) || '',
+    salaryMonth: expense?.salaryOf?.month || '',
     otherType: expense?.otherType || '',
     amount: expense ? String(expense.amount) : '',
     paymentMethod: expense?.paymentMethod || 'UPI',
@@ -169,12 +174,26 @@ function ExpenseForm({ expense }) {
   const effectivePropertyId = form.propertyId || autoPropertyId
   const payers = usePayers(expense ? expense.property?._id || expense.property : effectivePropertyId)
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  // Money that came from Payroll or Salary advances keeps its person and month.
+  const fromPayroll = ['PAYROLL', 'ADVANCE'].includes(expense?.salaryOf?.source)
+  const isSalary = form.category === 'SALARY'
+  const asksSalary = isSalary && !fromPayroll
+  const homeId = expense ? expense.property?._id || expense.property : effectivePropertyId
+  const salaryPeople = useSalaryPeople(homeId, asksSalary)
+  const salaryName = [...(salaryPeople.data?.working || []), ...(salaryPeople.data?.left || [])].find((p) => p._id === form.salaryEmployee)?.name
+  const sameSalary = expense?.salaryOf && String(expense.salaryOf.employee) === form.salaryEmployee && expense.salaryOf.month === form.salaryMonth
+  const inPayroll = useSalaryInPayroll(form.salaryEmployee, form.salaryMonth, asksSalary && !sameSalary).data
   const [error, setError] = useState('')
   const mutation = useMutation({
     mutationFn: async () => {
       const { propertyId: _ignored, ...fields } = { ...form, amount: Number(form.amount), otherType: form.category === 'OTHER' ? form.otherType.trim() : null, transactionNumber: form.paymentMethod === 'CASH' ? null : form.transactionNumber.trim() || null }
       // Online money has one set name; "online" only asks for it on an old entry that has none.
       fields.spentBy = isOnline(form.paymentMethod) ? (expense && form.spentBy === 'online' ? 'online' : null) : form.spentBy && form.spentBy !== 'online' ? form.spentBy : null
+      if (!asksSalary) { delete fields.salaryEmployee; delete fields.salaryMonth } else {
+        fields.salaryEmployee = fields.salaryEmployee || null
+        fields.salaryMonth = fields.salaryMonth || null
+        if (fields.salaryEmployee) delete fields.paidTo
+      }
       if (expense) return expenseApi.update(expense._id, fields)
       const saved = await expenseApi.create({ propertyId: effectivePropertyId, ...fields })
       // The expense is saved either way: a bill that does not go through is added later from its page.
@@ -187,6 +206,7 @@ function ExpenseForm({ expense }) {
       qc.invalidateQueries({ queryKey: ['expenses'] })
       qc.invalidateQueries({ queryKey: ['expense-summary'] })
       qc.invalidateQueries({ queryKey: ['expense-payers-used'] })
+      if (isSalary) for (const key of ['salary-people', 'payroll', 'employee', 'employees']) qc.invalidateQueries({ queryKey: [key] })
       navigate(`/expenses/${saved._id}`)
     },
     onError: (e) => setError(message(e)),
@@ -198,6 +218,12 @@ function ExpenseForm({ expense }) {
   const checkWhat = () => {
     if (!expense && !effectivePropertyId) return 'Choose the property.'
     if (!(Number(form.amount) > 0)) return 'Enter the amount.'
+    // An older salary that names nobody may stay so.
+    if (asksSalary && !(expense?.category === 'SALARY' && !expense.salaryOf && !form.salaryEmployee && !form.salaryMonth)) {
+      if (!form.salaryEmployee) return 'Choose whose salary this is.'
+      if (!form.salaryMonth) return 'Choose the month this salary is for.'
+      if (inPayroll) return 'This salary is in Payroll. Pay it there, so it is not paid twice.'
+    }
     if (form.category === 'OTHER' && !form.otherType.trim()) return 'Say what type of expense this is.'
     return ''
   }
@@ -240,15 +266,16 @@ function ExpenseForm({ expense }) {
           {showWhat ? <>
             {expense ? <p className="text-sm text-ink-600">Property: <strong className="text-ink-950">{nameOf(expense.property)}</strong></p> : (
               <Field label="Property" required>
-                <Select value={effectivePropertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, spentBy: '' })}>
+                <Select value={effectivePropertyId} onChange={(e) => setForm({ ...form, propertyId: e.target.value, spentBy: '', salaryEmployee: '' })}>
                   <option value="">Select property…</option>
                   {propertyList.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
                 </Select>
               </Field>
             )}
-            <Field label="Category">
+            {fromPayroll ? <p className="rounded-xl bg-ink-50 p-3 text-sm text-ink-700">{expense.salaryOf.source === 'ADVANCE' ? 'Salary advance' : 'Salary'} of <strong className="text-ink-950">{expense.salaryOf.name}</strong>, {monthLabel(expense.salaryOf.month)}. The person, month and amount come from {expense.salaryOf.source === 'ADVANCE' ? 'Salary advances' : 'Payroll'}.</p> : <Field label="Category">
               <FilterPills label="Expense category" options={categoryOptions} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
-            </Field>
+            </Field>}
+            {asksSalary ? <SalaryFor propertyId={homeId} employeeId={form.salaryEmployee} month={form.salaryMonth} inPayroll={inPayroll} onChange={(change) => setForm((f) => ({ ...f, ...change }))} /> : null}
             {form.category === 'OTHER' ? <Field label="What type" required hint="For example: pooja items, pest control."><Input maxLength={60} value={form.otherType} onChange={set('otherType')} required /></Field> : null}
             <Field label="Amount (₹)" required><Input type="number" min="1" step="any" inputMode="decimal" placeholder="0" value={form.amount} onChange={set('amount')} /></Field>
           </> : null}
@@ -259,7 +286,7 @@ function ExpenseForm({ expense }) {
             <SpentBy propertyId={expense ? expense.property?._id || expense.property : effectivePropertyId} method={form.paymentMethod} value={form.spentBy} before={expense} onChange={(spentBy) => setForm({ ...form, spentBy })} />
             {isOnline(form.paymentMethod) ? <Field label="Transaction number" hint="UTR or reference number. You can save without it."><Input maxLength={60} autoComplete="off" value={form.transactionNumber} onChange={set('transactionNumber')} /></Field> : null}
             <Field label="Date" hint="Money already spent: today or an earlier day."><DateInput value={form.expenseDate} max={todayIndia()} onChange={set('expenseDate')} /></Field>
-            <Field label="Paid to / where" hint="Shop, person or place. For example: Sharma Electricals, Kitchen, Room 101."><Input maxLength={120} value={form.paidTo} onChange={set('paidTo')} /></Field>
+            {asksSalary && form.salaryEmployee ? null : <Field label="Paid to / where" hint="Shop, person or place. For example: Sharma Electricals, Kitchen, Room 101."><Input maxLength={120} value={form.paidTo} onChange={set('paidTo')} /></Field>}
             <Field label="What was it for"><Textarea maxLength={500} placeholder="Short note about this expense…" value={form.description} onChange={set('description')} /></Field>
             {!expense ? (
               <div className="grid gap-2">
@@ -273,10 +300,11 @@ function ExpenseForm({ expense }) {
             <dl className="divide-y divide-line text-sm">
               {[
                 ['Property', propertyName], ['Category', form.category === 'OTHER' ? form.otherType : words(form.category)],
+                ...(isSalary ? [['Salary of', salaryName], ['Month', form.salaryMonth ? monthLabel(form.salaryMonth) : '']] : []),
                 ['Amount', formatINR(Number(form.amount || 0))], ['How', words(form.paymentMethod)],
                 [isOnline(form.paymentMethod) ? 'Money from' : 'Who paid', (isOnline(form.paymentMethod) ? payers.data?.online : payers.data?.people.find((p) => p.id === form.spentBy)?.name) || 'Not written'],
                 ...(isOnline(form.paymentMethod) ? [['Transaction number', form.transactionNumber]] : []), ['Bill', bill ? 'Added' : 'Not added'], ['Date', formatDate(form.expenseDate)],
-                ['Paid to', form.paidTo], ['Note', form.description],
+                ...(isSalary ? [] : [['Paid to', form.paidTo]]), ['Note', form.description],
               ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-2"><dt className="text-ink-600">{k}</dt><dd className="text-right font-medium text-ink-950">{v || '-'}</dd></div>)}
             </dl>
           ) : null}
@@ -290,7 +318,7 @@ function ExpenseForm({ expense }) {
   )
 }
 
-const FIELD_WORDS = { otherType: 'What type', category: 'Category', amount: 'Amount', paymentMethod: 'How it was paid', expenseDate: 'Date', description: 'What it was for', paidTo: 'Paid to / where', receiptUrl: 'Receipt link', paidBy: 'Who paid', transactionNumber: 'Transaction number', bill: 'Bill' }
+const FIELD_WORDS = { salaryOf: 'Whose salary', otherType: 'What type', category: 'Category', amount: 'Amount', paymentMethod: 'How it was paid', expenseDate: 'Date', description: 'What it was for', paidTo: 'Paid to / where', receiptUrl: 'Receipt link', paidBy: 'Who paid', transactionNumber: 'Transaction number', bill: 'Bill' }
 const shown = (field, value) => {
   if (field === 'bill') return value ? 'added' : 'none'
   if (value === null || value === undefined || value === '') return field === 'paidBy' ? 'not written' : 'empty'
@@ -325,6 +353,7 @@ export function ExpenseDetailPage() {
       qc.invalidateQueries({ queryKey: ['expense', expenseId] })
       qc.invalidateQueries({ queryKey: ['expenses'] })
       qc.invalidateQueries({ queryKey: ['expense-summary'] })
+      if (e.category === 'SALARY') for (const key of ['salary-people', 'payroll', 'payroll-due', 'employee', 'employees', 'adjustments']) qc.invalidateQueries({ queryKey: [key] })
     },
     onError: (err) => toast.error(message(err)),
   })
@@ -353,6 +382,7 @@ export function ExpenseDetailPage() {
           <Row label="Property">{nameOf(e.property)}</Row>
           <Row label="Paid to / where">{e.paidTo || '—'}</Row>
           <Row label="Category">{words(e.category)}</Row>
+          {e.salaryOf ? <Row label={e.salaryOf.source === 'ADVANCE' ? 'Advance of' : 'Salary of'}>{e.salaryOf.name}, {monthLabel(e.salaryOf.month)}</Row> : null}
           {e.category === 'OTHER' ? <Row label="What type">{e.otherType || '—'}</Row> : null}
           <Row label="What it was for">{e.description || '—'}</Row>
           <Row label="How">{words(e.paymentMethod)}</Row>

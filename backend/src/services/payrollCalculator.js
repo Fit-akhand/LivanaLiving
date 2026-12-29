@@ -7,6 +7,7 @@
 //    Days with no entry count as present, and the weekly off is paid.
 //    gross = salary * payableDays / days in the month.
 //  - DAILY pay: only days marked PRESENT, HALF_DAY (half) or PAID_LEAVE are paid. No entry = not worked.
+//  - Salary for the month already saved in Expenses is taken off first.
 //  - Advances are taken back from the net pay, never more than what is left after bonus and deductions.
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -23,7 +24,7 @@ const weekday = (month, day) => {
 
 const round2 = (n) => Math.round(n * 100) / 100
 
-export const calculatePayroll = ({ employee, month, records = [], adjustments = [], advanceBalance = 0 }) => {
+export const calculatePayroll = ({ employee, month, records = [], adjustments = [], advanceBalance = 0, alreadyPaid = 0 }) => {
   const dim = daysInMonth(month)
   const first = `${month}-01`
   const last = `${month}-${pad(dim)}`
@@ -62,8 +63,9 @@ export const calculatePayroll = ({ employee, month, records = [], adjustments = 
   const sum = (type) => adjustments.filter((a) => a.type === type).reduce((t, a) => t + a.amount, 0)
   const bonus = sum('BONUS')
   const deductions = sum('DEDUCTION')
-  const advanceRecovered = round2(Math.min(Math.max(advanceBalance, 0), Math.max(0, grossPay + bonus - deductions)))
-  const netPay = round2(grossPay + bonus - deductions - advanceRecovered)
+  const advanceRecovered = round2(Math.min(Math.max(advanceBalance, 0), Math.max(0, grossPay + bonus - deductions - alreadyPaid)))
+  const due = grossPay + bonus - deductions - alreadyPaid - advanceRecovered
+  const netPay = round2(alreadyPaid ? Math.max(0, due) : due)
 
   return {
     payType: employee.payType,
@@ -79,6 +81,7 @@ export const calculatePayroll = ({ employee, month, records = [], adjustments = 
     bonus,
     deductions,
     advanceRecovered,
+    alreadyPaid,
     netPay,
   }
 }

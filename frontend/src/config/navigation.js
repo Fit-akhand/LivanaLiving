@@ -74,6 +74,7 @@ export const NAV_GROUPS = [
     label: 'Setup',
     items: [
       { to: '/payroll', label: 'Payroll', permission: PERMISSIONS.MANAGE_PAYROLL },
+      { to: '/salary-advances', label: 'Salary advances', permission: PERMISSIONS.MANAGE_PAYROLL },
       { to: '/rent-rules', label: 'Rent rules', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/change-log', label: 'Change log', roles: [ROLES.BUSINESS_OWNER] },
       { to: '/deletion-requests', label: 'Deletion requests', roles: [ROLES.BUSINESS_OWNER] },

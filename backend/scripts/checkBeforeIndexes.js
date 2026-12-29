@@ -15,4 +15,5 @@ await twice('Beds with more than one active stay', 'allocations', { status: 'ACT
 await twice('Residents with more than one active stay', 'allocations', { status: 'ACTIVE' }, '$tenant')
 await twice('Form keys saved twice', 'savedrequests', {}, { o: '$organization', k: '$key' })
 await twice('Accounts with two open deletion requests', 'accountdeletions', { status: 'WAITING' }, '$user')
+await twice('Sign-ins with two employee records', 'employees', { user: { $type: 'objectId' } }, '$user')
 await mongoose.disconnect()

@@ -23,6 +23,8 @@ const payrollSchema = new mongoose.Schema(
     bonus: { type: Number, default: 0 },
     deductions: { type: Number, default: 0 },
     advanceRecovered: { type: Number, default: 0 },
+    // Salary for this month already saved straight in Expenses.
+    alreadyPaid: { type: Number, default: 0 },
     netPay: { type: Number, default: 0 },
 
     status: { type: String, enum: ['DRAFT', 'PAID'], default: 'DRAFT', index: true },

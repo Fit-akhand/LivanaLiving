@@ -86,6 +86,20 @@ const expenseSchema = new mongoose.Schema(
       default: null,
     },
 
+    // SALARY only: whose, for which month (YYYY-MM), and where it was entered. Older ones have none.
+    salaryOf: {
+      type: new mongoose.Schema(
+        {
+          employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
+          name: { type: String, trim: true, maxlength: 100 },
+          month: { type: String, required: true },
+          source: { type: String, enum: ['DIRECT', 'PAYROLL', 'ADVANCE'], required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+
     // UPI, bank or card reference. Optional.
     transactionNumber: {
       type: String,
@@ -186,6 +200,8 @@ expenseSchema.index({
   category: 1,
   status: 1,
 })
+
+expenseSchema.index({ 'salaryOf.employee': 1, 'salaryOf.month': 1 }, { sparse: true })
 
 const Expense = mongoose.model(
   'Expense',

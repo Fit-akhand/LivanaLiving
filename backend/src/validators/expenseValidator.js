@@ -49,6 +49,12 @@ export const payerFilterSchema = z
   .regex(/^(none|online|(user|employee):[a-f\d]{24})$/i, 'Invalid choice.')
   .optional()
 
+// Salary only: whose, and for which month.
+const salaryFields = {
+  salaryEmployee: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Choose the employee this salary is for.').optional().nullable(),
+  salaryMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose the month this salary is for.').optional().nullable(),
+}
+
 // --------------------------------------------------
 // CREATE EXPENSE
 // --------------------------------------------------
@@ -87,6 +93,8 @@ export const createExpenseSchema = z.object({
   spentBy: payerIdSchema,
 
   transactionNumber: transactionNumberSchema,
+
+  ...salaryFields,
 
   description: z
     .string()
@@ -163,6 +171,8 @@ export const updateExpenseSchema = z
     spentBy: z.union([z.literal('online'), payerIdSchema]),
 
     transactionNumber: transactionNumberSchema,
+
+    ...salaryFields,
 
     description: z
       .string()

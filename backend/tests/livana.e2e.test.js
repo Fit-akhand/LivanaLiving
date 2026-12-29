@@ -1012,7 +1012,8 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
   it('has the new expense kinds, and asks what type when it is Other', async () => {
     const spentBy = (await ok('manager', 'GET', `/expenses/payers?propertyId=${ids.property}`)).people[0].id
     const make = (extra) => call('manager', 'POST', '/expenses', { propertyId: ids.property, category: 'GAS', amount: 800, paymentMethod: 'CASH', spentBy, expenseDate: ids.today, ...extra })
-    for (const category of ['ELECTRICITY', 'WIFI', 'VEGETABLES', 'MILK', 'GAS', 'GROCERY', 'MAINTENANCE', 'SALARY', 'CLEANING']) assert.equal((await make({ category })).status, 201, category)
+    for (const category of ['ELECTRICITY', 'WIFI', 'VEGETABLES', 'MILK', 'GAS', 'GROCERY', 'MAINTENANCE', 'CLEANING']) assert.equal((await make({ category })).status, 201, category)
+    assert.equal((await make({ category: 'SALARY' })).status, 400, 'a salary names the employee and the month')
     // Older records and the old names still work.
     for (const category of ['INTERNET', 'WATER', 'FOOD', 'SUPPLIES', 'TAX', 'MARKETING']) assert.equal((await make({ category })).status, 201, category)
     assert.equal((await make({ category: 'ROCKETS' })).status, 400)

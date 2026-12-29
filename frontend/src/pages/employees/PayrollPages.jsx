@@ -41,7 +41,7 @@ export function PayrollPage() {
   const generate = useMutation({
     mutationFn: () => payrollApi.generate(params),
     onSuccess: (r) => {
-      toast.success(r.locked ? `Calculated. ${r.locked} already paid, left as they are.` : `Salaries for ${monthLabel(month)} calculated.`)
+      toast.success(`${r.notConfirmed?.length ? `Left out, salary not confirmed: ${r.notConfirmed.join(', ')}. ` : ''}${r.locked ? `Calculated. ${r.locked} already paid, left as they are.` : `Salaries for ${monthLabel(month)} calculated.`}`)
       qc.invalidateQueries({ queryKey: ['payroll'] }); qc.invalidateQueries({ queryKey: ['payroll-due'] })
     },
     onError: (e) => toast.error(e.message),
@@ -75,9 +75,15 @@ export function PayrollPage() {
         <Stat label="Paid" value={formatINR(summary.paid || 0)} tone="text-success" />
         <Stat label="Still to pay" value={formatINR(summary.pending || 0)} tone={summary.pending ? 'text-warning' : undefined} />
       </div>
+      {query.data?.notConfirmed?.length ? (
+        <p className="mb-4 rounded-xl bg-warning-bg p-3 text-sm text-warning">
+          Left out, because their salary is not confirmed: {query.data.notConfirmed.map((e, i) => <span key={e._id}>{i ? ', ' : ''}<Link className="font-semibold underline" to={`/employees/${e._id}/edit`}>{e.name}</Link></span>)}. Write the salary, then calculate again.
+        </p>
+      ) : null}
       <DataTable
         loading={query.isLoading}
         error={query.error}
+        onRetry={query.refetch}
         rows={rows}
         emptyTitle={`No salaries for ${monthLabel(month)}`}
         emptyDescription="Use Calculate salaries to create them from attendance."
@@ -85,7 +91,7 @@ export function PayrollPage() {
           { key: 'employee', header: 'Employee', render: (p) => <div><p className="font-medium">{p.employee?.name}</p><p className="text-xs text-ink-600">{p.employee?.designation}</p></div> },
           { key: 'payableDays', header: 'Days', render: (p) => `${p.payableDays} / ${p.daysInMonth}` },
           { key: 'grossPay', header: 'Earned', render: (p) => formatINR(p.grossPay) },
-          { key: 'adj', header: 'Adjustments', render: (p) => <span className="text-xs">{p.bonus ? `+${formatINR(p.bonus)} ` : ''}{p.deductions ? `-${formatINR(p.deductions)} ` : ''}{p.advanceRecovered ? `advance -${formatINR(p.advanceRecovered)}` : ''}{!p.bonus && !p.deductions && !p.advanceRecovered ? '—' : ''}</span> },
+          { key: 'adj', header: 'Adjustments', render: (p) => <span className="text-xs">{p.bonus ? `+${formatINR(p.bonus)} ` : ''}{p.deductions ? `-${formatINR(p.deductions)} ` : ''}{p.advanceRecovered ? `advance -${formatINR(p.advanceRecovered)} ` : ''}{p.alreadyPaid ? `paid in Expenses -${formatINR(p.alreadyPaid)}` : ''}{!p.bonus && !p.deductions && !p.advanceRecovered && !p.alreadyPaid ? '—' : ''}</span> },
           { key: 'netPay', header: 'Net pay', render: (p) => <strong>{formatINR(p.netPay)}</strong> },
           { key: 'status', header: 'Status', render: (p) => <Badge tone={p.status === 'PAID' ? 'success' : 'warning'}>{p.status === 'PAID' ? 'Paid' : 'To pay'}</Badge> },
           {
@@ -176,6 +182,7 @@ export function PayslipPage() {
           {p.bonus ? <Line label="Bonus / incentive" value={p.bonus} /> : null}
           {p.deductions ? <Line label="Deductions" value={p.deductions} minus /> : null}
           {p.advanceRecovered ? <Line label="Advance recovered" value={p.advanceRecovered} minus /> : null}
+          {p.alreadyPaid ? <Line label="Already paid" value={p.alreadyPaid} minus /> : null}
           <Line label="Net pay" value={p.netPay} strong />
         </div>
         <p className="mt-5 text-sm text-ink-600">

@@ -40,8 +40,9 @@ export function hasPermission(user, permission) {
   return Array.isArray(granted) ? granted.includes(permission) : false
 }
 
+// One permission, or a list of which any one is enough.
 export function can(user, permission) {
-  return hasPermission(user, permission)
+  return [permission].flat().some((p) => hasPermission(user, p))
 }
 
 export function canAccessNavItem(user, item) {
@@ -66,7 +67,7 @@ export function canAccessRoute(user, permission, roles) {
 
   if (roles?.length && !roles.includes(user.role)) return false
 
-  if (permission) return hasPermission(user, permission)
+  if (permission) return can(user, permission)
 
   return true
 }

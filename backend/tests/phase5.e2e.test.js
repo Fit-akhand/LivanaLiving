@@ -154,7 +154,7 @@ describe('Expenses: payer, bill, breakdown', { skip: !uri && 'set E2E_MONGO_URI 
   })
 
   it('keeps bills private, and marks "No bill" from ₹500, not for salaries', async () => {
-    const [small, big, salary] = [await saved('manager', { amount: 499 }), await saved('manager', { amount: 500 }), await saved('manager', { amount: 9000, category: 'SALARY' })]
+    const [small, big, salary] = [await saved('manager', { amount: 499 }), await saved('manager', { amount: 500 }), await saved('manager', { amount: 9000, category: 'SALARY', salaryEmployee: people.find((p) => p.id.startsWith('employee:')).id.slice(9), salaryMonth: today().slice(0, 7) })]
     assert.deepEqual([small.noBill, big.noBill, salary.noBill], [false, true, false])
     const at = `/expenses/${big._id}/bills`
     assert.equal((await upload('plain', at, 'b.pdf', PDF, 'application/pdf')).status, 403)

@@ -1,5 +1,6 @@
 // Everyone's own profile picture and name: owner, manager, staff and resident. The phone, e-mail and role are never
 // changed here. A resident's picture is also kept on their resident record.
+import Employee from '../models/Employee.js'
 import Tenant from '../models/Tenant.js'
 import User from '../models/User.js'
 import { isPhoto } from '../utils/photoCheck.js'
@@ -143,6 +144,11 @@ export const updateMyProfile = async (user, { name, phone, email } = {}) => {
   const doc = Object.keys(updateOp).length
     ? await User.findByIdAndUpdate(currentDoc._id, updateOp, { returnDocument: 'after' })
     : currentDoc
+
+  // A manager's employee record carries the same name and number.
+  if (doc.role === 'PROPERTY_MANAGER' && (setFields.name || setFields.phone)) {
+    await Employee.updateOne({ user: doc._id }, { $set: { ...(setFields.name ? { name: setFields.name } : {}), ...(setFields.phone ? { phone: setFields.phone } : {}) } })
+  }
 
   if (doc.role === 'TENANT') {
     const tenantOp = {

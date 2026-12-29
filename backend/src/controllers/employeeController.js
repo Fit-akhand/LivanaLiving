@@ -22,6 +22,7 @@ export const getAttendanceRegister = handle((req) => svc.getAttendanceRegister({
 export const getMonthAttendance = handle((req) => svc.getMonthAttendance({ user: req.user, ...req.validatedQuery }).then((records) => ({ records })))
 
 export const listAdjustments = handle((req) => svc.listAdjustments({ user: req.user, ...req.validatedQuery }).then((adjustments) => ({ adjustments })))
+export const listAdvances = handle((req) => svc.listAdvances({ user: req.user, ...req.validatedQuery }))
 export const createAdjustment = handle((req) => svc.createAdjustment({ user: req.user, data: req.body }).then((adjustment) => ({ adjustment })), { status: 201, message: 'Entry added.' })
 export const deleteAdjustment = handle((req) => svc.deleteAdjustment({ user: req.user, adjustmentId: req.params.id }), { message: 'Entry removed.' })
 

@@ -1,9 +1,11 @@
+import Employee from '../models/Employee.js'
 import User from '../models/User.js'
 import Property from '../models/Property.js'
 import ManagerInvitation from '../models/ManagerInvitation.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { MANAGER_ALLOWED_PERMISSIONS } from '../constants/managerPermissions.js'
 import { generateInvitationToken } from '../utils/invitationToken.js'
+import { syncManagerEmployee } from './managerEmployeeService.js'
 import { sendInvitationMessage } from './eventMessaging.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
@@ -53,6 +55,7 @@ export const updateManagerProfile = async ({ owner, managerId, data }) => {
   if (data.email && data.email !== manager.email && (await User.exists({ email: data.email, _id: { $ne: manager._id } }))) throw fail('Another account already uses this e-mail.', 409)
   Object.assign(manager, data)
   await manager.save()
+  await Employee.updateOne({ user: manager._id }, { $set: { name: manager.name, phone: manager.phone || null } })
   return getManager({ owner, managerId })
 }
 
@@ -80,6 +83,7 @@ export const assignManagerToProperty = async ({ owner, managerId, propertyId, pe
   } else {
     await PropertyManagerAssignment.create({ manager: manager._id, property: propertyId, assignedBy: owner._id, permissions })
   }
+  await syncManagerEmployee(manager._id)
   return getManager({ owner, managerId })
 }
 
@@ -90,6 +94,7 @@ export const removeManagerFromProperty = async ({ owner, managerId, propertyId }
   assignment.status = 'REMOVED'
   assignment.removedAt = new Date()
   await assignment.save()
+  await syncManagerEmployee(manager._id)
   return getManager({ owner, managerId })
 }
 

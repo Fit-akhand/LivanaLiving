@@ -1,10 +1,13 @@
 import { z } from 'zod'
 import { payerIdSchema } from './expenseValidator.js'
+import { EMPLOYEE_DOCUMENT_KINDS, EMPLOYEE_ID_TYPES } from '../models/Employee.js'
 import { ATTENDANCE_STATUSES } from '../models/Attendance.js'
 
 const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD')
 const monthText = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use the format YYYY-MM')
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id')
+
+const text = (max) => z.string().trim().max(max).transform((v) => v || null).nullable().optional()
 
 const employeeBody = {
   propertyId: id,
@@ -12,18 +15,31 @@ const employeeBody = {
   phone: z.string().trim().max(20).optional().nullable(),
   designation: z.string().trim().min(2).max(60),
   payType: z.enum(['MONTHLY', 'DAILY']).default('MONTHLY'),
-  salary: z.number().min(0).max(10_000_000),
+  // Empty means the salary is not confirmed yet.
+  salary: z.number().min(0).max(10_000_000).nullable().optional(),
   weeklyOff: z.number().int().min(0).max(6).nullable().optional(),
   joinDate: dateText,
+  address: text(300),
+  dateOfBirth: dateText.nullable().optional(),
+  familyContact: z.object({ name: text(100), phone: text(20), relation: text(40) }).strict().optional(),
+  idType: z.enum(EMPLOYEE_ID_TYPES).nullable().optional(),
+  idLast4: z.string().trim().regex(/^[a-z\d]{4}$/i, 'Write only the last 4 characters of the ID number.').nullable().optional(),
+  notes: text(1000),
 }
 
-export const createEmployeeSchema = z.object(employeeBody).strict()
+const owed = z.number().int().min(0).max(10_000_000).optional()
+export const createEmployeeSchema = z.object({ ...employeeBody, leftDate: dateText.optional(), owedAtLeaving: owed }).strict()
 export const updateEmployeeSchema = z.object(employeeBody).partial().strict()
 
 export const employeeStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'LEFT']),
   leftDate: dateText.optional(),
+  owedAtLeaving: owed,
 }).strict()
+
+export const documentKindSchema = z.object({ kind: z.enum(EMPLOYEE_DOCUMENT_KINDS, { message: 'Choose what this paper is.' }) })
+export const documentParamSchema = z.object({ id, docId: id })
+export const advanceListQuerySchema = z.object({ propertyId: id.optional(), month: monthText.optional() })
 
 export const employeeListQuerySchema = z.object({
   propertyId: id.optional(),

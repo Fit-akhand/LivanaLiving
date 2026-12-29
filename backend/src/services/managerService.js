@@ -1,3 +1,4 @@
+import { syncManagerEmployee } from './managerEmployeeService.js'
 import { sendInvitationMessage } from './eventMessaging.js'
 import ManagerInvitation from '../models/ManagerInvitation.js'
 import Property from '../models/Property.js'
@@ -348,6 +349,7 @@ export const activateManager = async ({
       permissions: invitation.permissions,
       status: 'ACTIVE',
     })
+  await syncManagerEmployee(user._id)
 
   invitation.status = 'ACTIVATED'
   invitation.activatedAt = new Date()

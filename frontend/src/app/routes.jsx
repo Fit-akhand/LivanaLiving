@@ -80,6 +80,7 @@ const EmployeeDetailPage = lazyPage(() => import('../pages/employees/EmployeePag
 const EmployeeFormPage = lazyPage(() => import('../pages/employees/EmployeePages'), 'EmployeeFormPage')
 const EmployeeListPage = lazyPage(() => import('../pages/employees/EmployeePages'), 'EmployeeListPage')
 const PayrollPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'PayrollPage')
+const SalaryAdvancesPage = lazyPage(() => import('../pages/employees/SalaryAdvancesPage'), 'SalaryAdvancesPage')
 const PayslipPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'PayslipPage')
 const ReconcilePage = lazyPage(() => import('../pages/finance/ReconcilePage'), 'ReconcilePage')
 const ReceiptPage = lazyPage(() => import('../pages/finance/ReceiptPage'), 'ReceiptPage')
@@ -203,9 +204,12 @@ export function AppRoutes() {
             </Route>
             <Route element={<RoleRoute permission={PERMISSIONS.MANAGE_PAYROLL} />}>
               <Route path="/employees/new" element={<EmployeeFormPage mode="create" />} />
-              <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
+              <Route path="/salary-advances" element={<SalaryAdvancesPage />} />
               <Route path="/payroll" element={<PayrollPage />} />
               <Route path="/payroll/:id" element={<PayslipPage />} />
+            </Route>
+            <Route element={<RoleRoute permission={[PERMISSIONS.MANAGE_STAFF, PERMISSIONS.MANAGE_PAYROLL]} />}>
+              <Route path="/employees/:id/edit" element={<EmployeeFormPage mode="edit" />} />
             </Route>
             <Route element={<RoleRoute permission={PERMISSIONS.VERIFY_PAYMENTS} />}>
               <Route path="/reconcile" element={<ReconcilePage />} />

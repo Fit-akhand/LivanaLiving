@@ -1,6 +1,7 @@
 import Enquiry from '../models/Enquiry.js'
 import Expense from '../models/Expense.js'
 import Payroll from '../models/Payroll.js'
+import PayrollAdjustment from '../models/PayrollAdjustment.js'
 import Property from '../models/Property.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
@@ -12,6 +13,8 @@ import { todayInIndia } from '../utils/passRules.js'
 import { isPhoto } from '../utils/photoCheck.js'
 import { accessiblePropertyIds, createError } from './access.js'
 import { payerFilter, payerFor } from './expensePayerService.js'
+import { salaryFor, salaryWords } from './salaryEntryService.js'
+import { refreshDrafts, reopenPayroll } from './salaryMoney.js'
 import { deleteKycFile, saveKycFile } from './kycStorage.js'
 
 // Money is already spent when it is recorded, so an expense is never dated after today in India.
@@ -66,11 +69,12 @@ const remember = (expense, user, changes) => {
 // --------------------------------------------------
 
 export const createExpense = async ({ user, expenseData }) => {
-  const { propertyId, category, amount, paymentMethod, expenseDate, description, receiptUrl, paidTo, otherType, spentBy, transactionNumber } = expenseData
+  const { propertyId, category, amount, paymentMethod, expenseDate, description, receiptUrl, paidTo, otherType, spentBy, transactionNumber, salaryEmployee, salaryMonth } = expenseData
 
   if (!(await Property.exists({ _id: propertyId, organization: user.organization }))) throw createError('Property not found.', 404)
   await checkExpenseAccess({ user, propertyId, permission: PERMISSIONS.ADD_EXPENSES })
   assertExpenseDateNotAhead(expenseDate)
+  const salaryOf = category === 'SALARY' ? await salaryFor({ organization: user.organization, propertyId, employeeId: salaryEmployee, month: salaryMonth }) : null
 
   const expense = await Expense.create({
     organization: user.organization,
@@ -81,13 +85,16 @@ export const createExpense = async ({ user, expenseData }) => {
     expenseDate,
     description: description || null,
     receiptUrl: receiptUrl || null,
-    paidTo: paidTo || null,
+    // A salary is paid to the employee.
+    paidTo: salaryOf?.name || paidTo || null,
+    salaryOf,
     otherType: category === 'OTHER' ? otherType || null : null,
     paidBy: await payerFor({ organization: user.organization, propertyId, method: paymentMethod, spentBy }),
     transactionNumber: paymentMethod === 'CASH' ? null : transactionNumber || null,
     recordedBy: user._id,
     status: 'ACTIVE',
   })
+  if (salaryOf) await refreshDrafts(salaryOf.employee, salaryOf.month)
   return showExpense(expense.toObject())
 }
 
@@ -172,14 +179,29 @@ export const updateExpense = async ({ user, expenseId, expenseData }) => {
   // Cash has no transaction number.
   if ((expenseData.paymentMethod ?? expense.paymentMethod) === 'CASH') wanted.transactionNumber = null
 
+  // Money from Payroll or Salary advances keeps its person, month and kind; only those pages change them.
+  const linked = (await Payroll.exists({ expense: expense._id })) || (await PayrollAdjustment.exists({ expense: expense._id }))
+  const wasSalary = expense.category === 'SALARY'
+  const old = expense.salaryOf?.toObject() || null
+  let salaryOf
+  if (linked && wasSalary && becomes !== 'SALARY') throw createError('This entry comes from Payroll or Salary advances, so it stays a Salary.', 409)
+  if (!linked && becomes === 'SALARY') {
+    const asked = expenseData.salaryEmployee || expenseData.salaryMonth
+    // An older salary that names nobody may be corrected without guessing who it was.
+    if (!wasSalary || asked) {
+      salaryOf = await salaryFor({ organization: user.organization, propertyId: expense.property, employeeId: expenseData.salaryEmployee || old?.employee, month: expenseData.salaryMonth || old?.month, current: old })
+      wanted.paidTo = salaryOf.name
+    } else if (old) delete wanted.paidTo
+  } else if (wasSalary && becomes !== 'SALARY') salaryOf = null
+
   const changes = expenseChanges(expense, wanted, FIELDS)
 
   // A salary or referral reward was worked out elsewhere, so its amount is not edited by hand.
   if (
     changes.some((change) => change.field === 'amount') &&
-    ((await Payroll.exists({ expense: expense._id })) || (await Enquiry.exists({ 'referral.history.expense': expense._id })))
+    (linked || (await Enquiry.exists({ 'referral.history.expense': expense._id })))
   ) {
-    throw createError('This amount comes from a salary or a referral reward and cannot be changed here.', 409)
+    throw createError('This amount comes from a salary, an advance or a referral reward and cannot be changed here.', 409)
   }
 
   const payer = await nextPayer(expense, expenseData)
@@ -188,10 +210,15 @@ export const updateExpense = async ({ user, expenseId, expenseData }) => {
     changes.push({ field: 'paidBy', from: expense.paidBy?.name || null, to: payer?.name || null })
     expense.paidBy = payer
   }
+  if (salaryOf !== undefined && salaryWords(salaryOf) !== salaryWords(old)) {
+    changes.push({ field: 'salaryOf', from: salaryWords(old), to: salaryWords(salaryOf) })
+    expense.salaryOf = salaryOf
+  }
   if (!changes.length) return showExpense(expense.toObject())
 
   remember(expense, user, changes)
   await expense.save()
+  for (const salary of [old, salaryOf]) if (salary) await refreshDrafts(salary.employee, salary.month)
   return showExpense(expense.toObject())
 }
 
@@ -203,8 +230,12 @@ export const voidExpense = async ({ user, expenseId, reason }) => {
   const expense = await findExpense(user, expenseId)
   if (expense.status === 'VOIDED') throw createError('This expense is already cancelled.', 409)
   await checkExpenseAccess({ user, propertyId: expense.property, permission: PERMISSIONS.REMOVE_EXPENSES })
+  if (await PayrollAdjustment.exists({ expense: expense._id })) throw createError('This is a salary advance. Remove it in Salary advances, and its expense is cancelled too.', 409)
   Object.assign(expense, { status: 'VOIDED', voidedBy: user._id, voidedAt: new Date(), voidReason: reason })
   await expense.save()
+  // The salary is not paid any more: it waits in Payroll again, and is owed again to someone who left.
+  await reopenPayroll(expense._id)
+  if (expense.salaryOf?.employee) await refreshDrafts(expense.salaryOf.employee, expense.salaryOf.month)
   return showExpense(expense.toObject())
 }
 
