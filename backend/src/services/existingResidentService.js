@@ -75,7 +75,7 @@ export const addExistingResident = async ({ user, data }) => {
 
   const securityAmount = Number(data.security?.amount || 0)
   const fullSecurity = Number(data.security?.agreed ?? data.security?.agreedAmount ?? securityAmount)
-  if (securityAmount > 0 && fullSecurity < securityAmount) throw createError('The full security agreed cannot be less than the security received.', 400)
+  if (fullSecurity < securityAmount) throw createError('The full security agreed cannot be less than the security received.', 400)
   const rentAmount = data.rent.mode === 'PAID' ? Number(data.rent.amount || 0) : 0
   await assertCanAddExisting(user, bed.property, securityAmount + rentAmount > 0)
 
@@ -249,7 +249,7 @@ export const addExistingResident = async ({ user, data }) => {
     )
     undo.push(() => RentDue.deleteMany({ _id: { $in: createdDues.map((d) => d._id) } }))
 
-    if (securityAmount > 0) {
+    if (fullSecurity > 0) {
       const secDate = data.security.receivedOn || moveInDay
       const secMethod = data.security.method || 'CASH'
       const secRef = data.security.reference?.trim() || null
@@ -259,7 +259,8 @@ export const addExistingResident = async ({ user, data }) => {
         agreedAmount: fullSecurity,
         receivedOn: secDate,
         method: secMethod,
-        receipts: [
+        // Nothing received yet: all of it is still to come.
+        receipts: securityAmount <= 0 ? [] : [
           {
             amount: securityAmount,
             method: secMethod,

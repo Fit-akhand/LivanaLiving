@@ -80,7 +80,7 @@ router.post(
 // --------------------------------------------------
 
 router.get('/collectable', protect, validateQuery(z.object({ propertyId: objectId.optional() })), handle(
-  async (req) => ({ dues: await listCollectable({ user: req.user, ...req.validatedQuery }) })
+  (req) => listCollectable({ user: req.user, ...req.validatedQuery })
 ))
 
 // The Payments page: 50 at a time, with search and totals over all of them (declared before '/:paymentId').

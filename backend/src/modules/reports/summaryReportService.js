@@ -16,6 +16,7 @@ import SignedDocument from '../../models/SignedDocument.js'
 import Tenant from '../../models/Tenant.js'
 import { PERMISSIONS } from '../../constants/permissions.js'
 import { accessiblePropertyIds, createError } from '../../services/access.js'
+import { pendingOf, pendingTotals } from '../../services/pendingService.js'
 import { heldBedIds } from '../../services/bookingHolds.js'
 import { collectionRows, rentCollectedIn, securityReceivedIn } from '../../services/monthlyCollection.js'
 import { bedMapState } from '../../utils/bedMapRules.js'
@@ -218,14 +219,15 @@ export const getSummaryReport = async ({ user, propertyId = null, month = curren
   let security = null
   if (payIds.length) {
     const deposits = await Deposit.find({ ...scoped(payIds), status: 'HELD' }).select('property amount agreedAmount adjusted').lean()
-    const figures = (list) => ({
-      residents: list.length,
+    const { residents } = await pendingOf({ organization: user.organization, propertyIds: payIds })
+    const figures = (list, property = null) => ({
+      residents: list.filter((d) => d.amount > 0).length,
       received: sumOf(list),
       used: sumOf(list, 'adjusted'),
       heldNow: list.reduce((total, d) => total + Math.max(0, d.amount - (d.adjusted || 0)), 0),
-      toReceive: list.reduce((total, d) => total + Math.max(0, (d.agreedAmount || 0) - d.amount), 0),
+      toReceive: pendingTotals(residents, property).security,
     })
-    security = { ...figures(deposits), byProperty: perProperty(payIds)?.map((p) => ({ property: p.name, ...figures(deposits.filter((d) => id(d.property) === id(p))) })) || null }
+    security = { ...figures(deposits), byProperty: perProperty(payIds)?.map((p) => ({ property: p.name, ...figures(deposits.filter((d) => id(d.property) === id(p)), p) })) || null }
   }
 
   // ── Complaints and the way from lead to resident ───

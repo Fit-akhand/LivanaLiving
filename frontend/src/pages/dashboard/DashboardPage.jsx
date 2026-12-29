@@ -113,7 +113,7 @@ export function DashboardPage() {
     today: collection && { icon: Wallet, tone: 'green', label: 'Today’s collection', value: formatINR(collection.today), colorValue: true, hint: <Delta now={collection.today} before={collection.yesterday || null} label="yesterday" />, to: '/payments' },
     collection: collection && { icon: Wallet, tone: 'green', label: `Rent collected (${name})`, value: formatINR(collection.total), colorValue: true, hint: vs(collection), to: '/payments' },
     monthDues: dues && { icon: ReceiptText, tone: 'orange', label: `${name} dues`, value: formatINR(dues.month), hint: 'Still to collect for the month', to: rentTo },
-    dues: dues && { icon: AlertTriangle, tone: dues.total ? 'red' : 'green', label: 'Total dues', value: formatINR(dues.total), colorValue: true, hint: dues.overdue ? `${formatINR(dues.overdue)} overdue` : 'Nothing overdue', to: rentTo },
+    dues: dues && { icon: AlertTriangle, tone: dues.total ? 'red' : 'green', label: 'Total pending', value: formatINR(dues.total), colorValue: true, hint: <>{dues.overdue ? `${formatINR(dues.overdue)} overdue` : 'Nothing overdue'}{dues.security ? <span className="block">Rent {formatINR(dues.rent)} · security {formatINR(dues.security)}</span> : null}</>, to: rentTo },
     expenses: expenses && { icon: ChartNoAxesColumn, tone: 'purple', label: `Expenses (${name})`, value: formatINR(expenses.total), hint: <>{vs(expenses, false)}{period.running ? <span className="block">Today {formatINR(expenses.today)}</span> : null}</>, to: '/expenses' },
     net: net && { icon: BarChart3, tone: 'blue', label: `Net income (${name})`, value: formatINR(net.total), colorValue: net.total >= 0, hint: vs(net) },
     properties: { icon: Building2, tone: 'blue', label: 'Properties', value: data.portfolio.properties, hint: `${data.portfolio.cities} ${data.portfolio.cities === 1 ? 'city' : 'cities'}`, to: '/properties' },
@@ -178,7 +178,7 @@ export function DashboardPage() {
           </div>
           <dl className="relative mt-4 grid grid-cols-3 gap-2 border-t border-white/12 pt-3">
             {[
-              dues && ['Pending dues', formatINR(dues.total)],
+              dues && ['Pending', formatINR(dues.total)],
               net ? [`Net income`, formatINR(net.total)] : collection ? ['Today', formatINR(collection.today)] : null,
               beds && ['Occupancy', `${beds.occupancy}%`],
             ].filter(Boolean).map(([label, value]) => (
@@ -290,8 +290,8 @@ export function DashboardPage() {
         {dues ? (
           <Panel title="Top dues" to={rentTo} className="xl:col-span-4">
             {data.topDues.length ? (
-              <ul>{data.topDues.map((d) => <Line key={d.tenant._id} to={`/tenants/${d.tenant._id}`} avatar={d.tenant.name} tone="red" title={d.tenant.name} sub={[d.tenant.place || d.property, `since ${formatDate(d.since)}`].filter(Boolean).join(' · ')} value={formatINR(d.amount)} badge={d.overdue ? 'Overdue' : 'Due'} badgeTone={d.overdue ? 'danger' : 'warning'} />)}</ul>
-            ) : <Empty>No pending rent.</Empty>}
+              <ul>{data.topDues.map((d) => <Line key={d.tenant._id} to={`/tenants/${d.tenant._id}`} avatar={d.tenant.name} tone="red" title={d.tenant.name} sub={[d.tenant.place || d.property, d.security === d.amount ? 'security still to come' : `since ${formatDate(d.since)}`, d.security && d.security !== d.amount ? `incl. ${formatINR(d.security)} security` : null].filter(Boolean).join(' · ')} value={formatINR(d.amount)} badge={d.overdue ? 'Overdue' : 'Due'} badgeTone={d.overdue ? 'danger' : 'warning'} />)}</ul>
+            ) : <Empty>Nothing is pending.</Empty>}
           </Panel>
         ) : null}
         <div className="grid grid-cols-1 content-start gap-4 lg:col-span-2 xl:col-span-4">

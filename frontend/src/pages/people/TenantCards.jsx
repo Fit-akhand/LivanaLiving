@@ -48,7 +48,7 @@ function TenantCard({ tenant: t }) {
         {t.stay !== undefined && t.status !== 'LEFT' ? <p className="flex items-center gap-2 text-sm font-semibold text-ink-950"><BedDouble size={16} className="text-brand" /> {room}</p> : null}
         <dl className="grid grid-cols-2 gap-3">
           {t.rent !== undefined ? <Detail label="Monthly rent">{t.rent ? <>{formatINR(t.rent.monthly)} <span className="text-xs text-ink-500">· day {t.rent.dueDay}</span></> : 'Not set'}</Detail> : null}
-          {t.pending !== undefined ? <Detail label="Pending">{t.pending.amount ? <strong className={t.pending.overdue ? 'text-danger' : 'text-warning'}>{formatINR(t.pending.amount)}{t.pending.overdue ? ' overdue' : ''}</strong> : <span className="text-success">Nothing due</span>}</Detail> : null}
+          {t.pending !== undefined ? <Detail label="Pending">{t.pending.amount ? <strong className={t.pending.overdue ? 'text-danger' : 'text-warning'}>{formatINR(t.pending.amount)}{t.pending.overdue ? ' overdue' : ''}{t.pending.security ? <span className="block truncate text-xs font-normal text-ink-600">incl. {formatINR(t.pending.security)} security</span> : null}</strong> : <span className="text-success">Nothing due</span>}</Detail> : null}
           {t.deposit !== undefined ? <Detail label="Deposit">{deposit}</Detail> : null}
           <Detail label="Moved in">{formatDate(t.moveInDate)}</Detail>
           {t.expectedMoveOutDate ? <Detail label={t.status === 'LEFT' ? 'Planned move-out' : 'Moving out'}>{formatDate(t.expectedMoveOutDate)}</Detail> : null}

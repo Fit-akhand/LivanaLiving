@@ -15,7 +15,7 @@ router.get('/', validateQuery(z.object({ propertyId: objectId.optional() })), ha
 
 router.get('/:tenantId', validateParams(idParam('tenantId')), handle((req) => getOnboarding({ user: req.user, tenantId: req.params.tenantId })))
 
-router.post('/:tenantId/deposit-payments', validateParams(idParam('tenantId')), validate(moneyReceived), handle(
+router.post('/:tenantId/deposit-payments', validateParams(idParam('tenantId')), validate(moneyReceived.extend({ receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.').optional() })), handle(
   (req) => collectDeposit({ user: req.user, key: saveKeyOf(req), tenantId: req.params.tenantId, data: req.body }),
   { status: 201, message: 'Deposit payment recorded.' }
 ))

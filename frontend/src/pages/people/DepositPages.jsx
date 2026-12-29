@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
-import { depositApi } from '../../services/apis'
+import { depositApi, rentApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
@@ -14,6 +14,10 @@ import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { todayText } from '../../utils/dates'
 import { DateInput } from '../../components/ui/DateInput'
+import { CollectSecurityModal } from '../../components/money/CollectSecurity'
+import { can } from '../../config/authz'
+import { PERMISSIONS } from '../../config/permissions'
+import { useAuthStore } from '../../store/authStore'
 import { compressImage } from '../../utils/imageCompress'
 
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['BANK_TRANSFER', 'Bank transfer'], ['OTHER', 'Other']]
@@ -31,19 +35,23 @@ const Line = ({ label: text, value, strong, tone }) => (
 export function DepositPanel({ tenant }) {
   const qc = useQueryClient()
   const query = useQuery({ queryKey: ['deposit', tenant._id], queryFn: () => depositApi.forTenant(tenant._id) })
+  const user = useAuthStore((s) => s.user)
+  // The full security and what is still to come, from the same sum as everywhere else.
+  const pending = useQuery({ queryKey: ['pending', tenant._id], queryFn: () => rentApi.pending(tenant._id), retry: false })
   const [open, setOpen] = useState(false)
+  const [taking, setTaking] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [form, setForm] = useState({ amount: '', receivedOn: todayText(), method: 'CASH', notes: '' })
+  const [form, setForm] = useState({ agreed: '', amount: '', receivedOn: todayText(), method: 'CASH', notes: '' })
   const deposit = query.data
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['deposit', tenant._id] })
-    qc.invalidateQueries({ queryKey: ['deposits'] })
+    ;['deposits', 'pending', 'collectable', 'dashboard', 'rent-dues', 'tenants', 'room-map', 'onboarding'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
   }
 
   const [saveKey, renewKey] = useSaveKey()
   const save = useMutation({
-    mutationFn: () => depositApi.save(tenant._id, { amount: Number(form.amount), receivedOn: form.receivedOn, method: form.method, notes: form.notes || null }, saveKey),
+    mutationFn: () => depositApi.save(tenant._id, { amount: Number(form.amount || 0), ...(Number(form.agreed) > 0 ? { agreedAmount: Number(form.agreed) } : {}), receivedOn: form.receivedOn, method: form.method, notes: form.notes || null }, saveKey),
     onSuccess: () => { renewKey(); toast.success('Deposit saved.'); setOpen(false); refresh() },
     onError: (e) => toast.error(e.message),
   })
@@ -64,7 +72,7 @@ export function DepositPanel({ tenant }) {
   }
 
   const startEdit = () => {
-    setForm({ amount: deposit ? String(deposit.amount) : '', receivedOn: deposit?.receivedOn || todayText(), method: deposit?.method || 'CASH', notes: deposit?.notes || '' })
+    setForm({ agreed: String(deposit?.agreedAmount || pending.data?.agreed || deposit?.amount || ''), amount: deposit ? String(deposit.amount) : '', receivedOn: deposit?.receivedOn || todayText(), method: deposit?.method || 'CASH', notes: deposit?.notes || '' })
     setOpen(true)
   }
 
@@ -72,6 +80,10 @@ export function DepositPanel({ tenant }) {
   if (query.error) return <p className="text-sm text-danger">{query.error.message}</p>
 
   const s = deposit?.settlement
+  const toCome = pending.data?.security || 0
+  const collects = toCome > 0 && tenant.status !== 'LEFT' && can(user, PERMISSIONS.COLLECT_RENT)
+  const typed = { agreed: Number(form.agreed || 0), amount: Number(form.amount || 0) }
+  const wrong = typed.agreed < typed.amount
   const remaining = deposit ? Math.max(0, deposit.amount - (deposit.adjusted || 0)) : 0
   return (
     <Card className="p-6">
@@ -79,7 +91,11 @@ export function DepositPanel({ tenant }) {
         <div className="text-center">
           <p className="font-display text-xl">No security deposit recorded</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-600">Record what {tenant.name} paid when moving in, so it can be returned or adjusted when they leave.</p>
-          <Button className="mt-4" onClick={startEdit}>Record deposit</Button>
+          {toCome ? <p className="mt-3 text-sm font-semibold text-danger">Security still to come: {formatINR(toCome)}</p> : null}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {collects ? <Button className="min-h-11" onClick={() => setTaking(true)}>Collect security</Button> : null}
+            <Button className="min-h-11" variant={collects ? 'secondary' : 'primary'} onClick={startEdit}>Record deposit</Button>
+          </div>
         </div>
       ) : (
         <>
@@ -90,7 +106,8 @@ export function DepositPanel({ tenant }) {
               {deposit.adjusted > 0 ? (
                 <p className="text-xs text-ink-500">Original {formatINR(deposit.amount)} · {formatINR(deposit.adjusted)} adjusted towards rent</p>
               ) : null}
-              <p className="text-sm text-ink-600">Received {formatDate(deposit.receivedOn)} by {label(deposit.method).toLowerCase()}{deposit.notes ? ` · ${deposit.notes}` : ''}</p>
+              {deposit.amount > 0 ? <p className="text-sm text-ink-600">Received {formatDate(deposit.receivedOn)} by {label(deposit.method).toLowerCase()}{deposit.notes ? ` · ${deposit.notes}` : ''}</p> : <p className="text-sm text-ink-600">Nothing received yet{deposit.notes ? ` · ${deposit.notes}` : ''}</p>}
+              {toCome ? <p className="mt-1 text-sm font-semibold text-danger">Security still to come: {formatINR(toCome)} of {formatINR(pending.data.agreed)}</p> : null}
               {deposit.hasProof ? (
                 <a href={depositApi.proofUrl(deposit._id)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand hover:underline">
                   View receipt photo
@@ -102,7 +119,8 @@ export function DepositPanel({ tenant }) {
 
           {deposit.status === 'HELD' ? (
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Button variant="secondary" onClick={startEdit}>Edit</Button>
+              {collects ? <Button className="min-h-11" onClick={() => setTaking(true)}>Collect security</Button> : null}
+              <Button variant="secondary" className="min-h-11" onClick={startEdit}>Edit</Button>
               <PhotoButton title="Security proof" disabled={uploading} label="Take receipt photo" onPhoto={sendProof} />
               <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm font-medium text-ink-700 hover:border-brand ${uploading ? 'pointer-events-none opacity-60' : ''}`}>
                 <Upload size={15} /> {uploading ? 'Uploading…' : deposit.hasProof ? 'Replace photo' : 'Upload photo'}
@@ -125,17 +143,29 @@ export function DepositPanel({ tenant }) {
         </>
       )}
 
+      {asArray(deposit?.receipts).length > 1 ? (
+        <ul className="mt-5 divide-y divide-line border-t border-line text-sm" aria-label="Security received">
+          {deposit.receipts.map((r) => <li key={r._id} className="flex flex-wrap justify-between gap-2 py-2"><span>{formatINR(r.amount)} · {label(r.method)}{r.reference ? ` · ${r.reference}` : ''}</span><span className="text-ink-600">{formatDate(r.receivedOn)}{r.recordedByName ? ` · ${r.recordedByName}` : ''}</span></li>)}
+        </ul>
+      ) : null}
+
+      {taking ? <CollectSecurityModal tenantId={tenant._id} name={tenant.name} left={toCome} onClose={() => setTaking(false)} /> : null}
+
       <Modal open={open} onClose={() => setOpen(false)} title="Security deposit">
         <div className="grid gap-4">
-          <Field label="Amount (₹)" required><Input type="number" min="1" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Received on"><DateInput value={form.receivedOn} onChange={(e) => setForm({ ...form, receivedOn: e.target.value })} /></Field>
+            <Field label="Full security (₹)" required><Input type="number" inputMode="numeric" min="1" value={form.agreed} onChange={(e) => setForm({ ...form, agreed: e.target.value })} /></Field>
+            <Field label="Received till now (₹)" hint="0 if nothing is received yet"><Input type="number" inputMode="numeric" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+          </div>
+          {wrong ? <p className="text-sm text-danger" role="alert">The full security cannot be less than what was received.</p> : typed.agreed > typed.amount ? <p className="text-sm text-ink-700">Security still to come: <strong>{formatINR(typed.agreed - typed.amount)}</strong></p> : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Received on"><DateInput value={form.receivedOn} max={todayText()} onChange={(e) => setForm({ ...form, receivedOn: e.target.value })} /></Field>
             <Field label="Paid by"><Select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>{METHODS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
           </div>
           <Field label="Note"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button loading={save.isPending} disabled={!form.amount} onClick={() => save.mutate()}>Save</Button>
+            <Button loading={save.isPending} disabled={!typed.agreed || wrong} onClick={() => save.mutate()}>Save</Button>
           </div>
         </div>
       </Modal>
@@ -389,7 +419,8 @@ export function DepositListPage() {
               </span>
             ),
           },
-          { key: 'receivedOn', header: 'Received', render: (d) => formatDate(d.receivedOn) },
+          { key: 'toCome', header: 'Still to come', render: (d) => (d.status === 'HELD' && d.agreedAmount > d.amount && d.tenant?.status !== 'LEFT' ? <strong className="text-danger">{formatINR(d.agreedAmount - d.amount)}</strong> : '—') },
+          { key: 'receivedOn', header: 'Received', render: (d) => (d.amount > 0 ? formatDate(d.receivedOn) : 'Not yet') },
           {
             key: 'status',
             header: 'Status',

@@ -8,8 +8,8 @@ const depositSchema = new mongoose.Schema(
     property: { type: mongoose.Schema.Types.ObjectId, ref: 'Property', required: true, index: true },
     tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: true, unique: true },
 
-    amount: { type: Number, required: true, min: 1 },
-    // The deposit that was agreed, when it was collected in parts. `amount` is what has been received.
+    // `amount` is what has been received: 0 when all of it is still to come. `agreedAmount` is the full security.
+    amount: { type: Number, required: true, min: 0 },
     agreedAmount: { type: Number, min: 0, default: null },
     // Money already taken out of the held security for rent while the resident still lives here.
     adjusted: { type: Number, min: 0, default: 0 },

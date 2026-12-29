@@ -12,7 +12,7 @@ import {
 
 import { protect } from '../middlewares/authMiddleware.js'
 import { handle, idParam, objectId } from '../utils/http.js'
-import { oneDue, rentPage } from '../services/moneyLists.js'
+import { oneDue, rentPage, tenantPending } from '../services/moneyLists.js'
 import { saveTenantRentPlan } from '../services/rentPlanEditService.js'
 
 import {
@@ -92,6 +92,9 @@ router.get('/dues/page', protect, validateQuery(z.object({
   propertyId: objectId.optional(),
   search: z.string().trim().max(60).optional(),
 }).strict()), handle((req) => rentPage({ user: req.user, ...req.validatedQuery })))
+
+// Rent and security one resident still has to pay.
+router.get('/pending/:tenantId', protect, validateParams(idParam('tenantId')), handle((req) => tenantPending({ user: req.user, tenantId: req.params.tenantId })))
 
 router.get('/dues/:rentDueId', protect, validateParams(rentDueIdParamSchema), handle(
   async (req) => ({ due: await oneDue({ user: req.user, dueId: req.params.rentDueId }) })

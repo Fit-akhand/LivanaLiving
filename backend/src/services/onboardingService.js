@@ -187,6 +187,8 @@ export const listIncomplete = async ({ user, propertyId }) => {
 export const collectDeposit = async ({ user, tenantId, data, key = null }) => {
   const tenant = await loadTenant(user, tenantId, PERMISSIONS.COLLECT_RENT)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 400)
+  const receivedOn = data.receivedOn || todayInIndia()
+  if (receivedOn > todayInIndia()) throw createError('The day cannot be after today.', 400)
 
   const { result } = await saveOnce({
     user, key, action: 'COLLECT_DEPOSIT', payload: { tenantId, ...data },
@@ -201,10 +203,10 @@ export const collectDeposit = async ({ user, tenantId, data, key = null }) => {
         throw createError(`Only ${rupees(Math.max(0, agreed - held))} of the deposit is left to collect.`, 400)
       }
 
-      const receipt = { amount: data.amount, method: data.method, reference: data.reference || null, receivedOn: todayInIndia(), recordedBy: user._id, recordedByName: user.name }
+      const receipt = { amount: data.amount, method: data.method, reference: data.reference || null, receivedOn, recordedBy: user._id, recordedByName: user.name }
       if (existing) {
         // Keep the history complete for deposits entered before receipts were listed.
-        if (!existing.receipts.length) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
+        if (!existing.receipts.length && existing.amount > 0) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
         existing.receipts.push(receipt)
         existing.amount = held + data.amount
         existing.method = data.method

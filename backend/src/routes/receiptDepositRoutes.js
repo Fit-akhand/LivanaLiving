@@ -21,7 +21,9 @@ receiptRouter.get('/:paymentId', protect, wrap(async (req, res) => {
 }))
 
 const depositBody = z.object({
-  amount: z.number().int().min(1).max(10_000_000),
+  // 0 = nothing received yet, all of it is still to come.
+  amount: z.number().int().min(0).max(10_000_000),
+  agreedAmount: z.number().int().min(1).max(10_000_000).optional(),
   receivedOn: dateText,
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).default('CASH'),
   notes: z.string().trim().max(300).optional().nullable(),

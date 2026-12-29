@@ -24,7 +24,37 @@ import { usePages } from '../../utils/usePages'
 import { monthLabel } from '../../utils/dates'
 import { useLater } from '../../utils/useLater'
 import { useSaveKey } from '../../utils/saveKey'
+import { CollectSecurityModal } from '../../components/money/CollectSecurity'
 import { DateInput } from '../../components/ui/DateInput'
+
+// Residents who still have to give all or part of their security. Each one is here once.
+function SecurityToCome({ rows, collect }) {
+  const [all, setAll] = useState(false)
+  const [taking, setTaking] = useState(null)
+  if (!rows?.length) return null
+  return (
+    <section className="mt-8" aria-labelledby="security-to-come">
+      <h2 id="security-to-come" className="mb-1 font-display text-2xl">Security still to come</h2>
+      <p className="mb-3 text-sm text-ink-600">{rows.length} resident{rows.length === 1 ? '' : 's'} · {formatINR(rows.reduce((sum, r) => sum + r.left, 0))}</p>
+      <Card className="divide-y divide-line px-4">
+        {(all ? rows : rows.slice(0, 10)).map((r) => (
+          <div key={r.tenantId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+            <div className="min-w-0">
+              <Link to={`/tenants/${r.tenantId}`} className="font-semibold text-ink-950 hover:text-brand">{r.name}</Link>
+              <p className="text-sm text-ink-600">{r.property} · received {formatINR(r.received)} of {formatINR(r.agreed)}</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <strong className="tabular text-danger">{formatINR(r.left)}</strong>
+              {collect ? <Button variant="secondary" className="min-h-11" onClick={() => setTaking(r)}>Collect</Button> : null}
+            </div>
+          </div>
+        ))}
+      </Card>
+      {rows.length > 10 && !all ? <Button variant="ghost" className="mt-2 min-h-11" onClick={() => setAll(true)}>Show all {rows.length}</Button> : null}
+      {taking ? <CollectSecurityModal tenantId={taking.tenantId} name={taking.name} place={taking.property} left={taking.left} onClose={() => setTaking(null)} /> : null}
+    </section>
+  )
+}
 
 export function RentPage() {
   const user = useAuthStore((s) => s.user)
@@ -36,7 +66,7 @@ export function RentPage() {
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const inProperty = (row) =>
     !currentPropertyId || (row.property?._id || row.property) === currentPropertyId
-  const { query: dues, rows, total, totals } = usePages(['rent-dues', 'page', { status, search, currentPropertyId }], (page) =>
+  const { query: dues, rows, total, totals, first } = usePages(['rent-dues', 'page', { status, search, currentPropertyId }], (page) =>
     rentApi.duesPage({ page, ...(status ? { status } : {}), ...(search ? { search } : {}), ...(currentPropertyId ? { propertyId: currentPropertyId } : {}) }))
   const visiblePlans = asArray(plans.data).filter(inProperty)
   const [genOpen, setGenOpen] = useState(false)
@@ -95,6 +125,7 @@ export function RentPage() {
           </div>
         </div>
       </Modal>
+      {first?.pending ? <Totals items={[['Pending', formatINR(first.pending.total)], ['Rent', formatINR(first.pending.rent)], ['Security', formatINR(first.pending.security)]]} /> : null}
       <FilterPills
         className="mb-4"
         label="Rent status"
@@ -110,7 +141,7 @@ export function RentPage() {
         onChange={setStatus}
       />
       <div className="mb-4 max-w-sm"><Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name or mobile number" aria-label="Find a resident" maxLength={60} /></div>
-      {total ? <Totals items={[['Rent', formatINR(totals.amount)], ['Paid', formatINR(totals.paid)], ['Left to pay', formatINR(totals.left)]]} /> : null}
+      {total ? <Totals items={[['Bills listed', formatINR(totals.amount)], ['Paid', formatINR(totals.paid)], ['Left on them', formatINR(totals.left)]]} /> : null}
       <DataTable
         loading={dues.isLoading}
         error={rows.length ? null : dues.error}
@@ -129,6 +160,7 @@ export function RentPage() {
         ]}
       />
       <LoadMore query={dues} shown={rows.length} total={total} />
+      <SecurityToCome rows={first?.security} collect={can(user, PERMISSIONS.COLLECT_RENT)} />
       <h2 className="mb-3 mt-10 font-display text-2xl">Rent plans</h2>
       <DataTable
         loading={plans.isLoading}

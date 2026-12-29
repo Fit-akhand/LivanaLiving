@@ -131,6 +131,8 @@ export const rentApi = {
   dues: (params) => getList('/rent/dues', params, 'dues'),
   // 50 at a time: { rows, total, more, totals }.
   duesPage: (params) => get('/rent/dues/page', params),
+  // Rent + security one resident still has to pay.
+  pending: (tenantId) => get(`/rent/pending/${tenantId}`),
   due: (id) => get(`/rent/dues/${id}`, undefined, 'due'),
   paymentInfo: (dueId) => get(`/rent/dues/${dueId}/payment-info`, undefined, 'paymentInfo'),
 }

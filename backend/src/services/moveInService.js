@@ -188,7 +188,7 @@ export const moveIn = async ({ user, bookingId, data }) => {
 
     const fromToken = splitReceipts(booking.receipts, money.rentFromToken)
 
-    if (money.deposit > 0) {
+    if (money.deposit > 0 || data.depositAmount > 0) {
       const receipts = [
         ...(money.depositFromToken
           ? fromToken.deposit.map((r) => ({
@@ -205,8 +205,8 @@ export const moveIn = async ({ user, bookingId, data }) => {
         ...owner,
         amount: money.deposit,
         agreedAmount: data.depositAmount,
-        receivedOn: last.receivedOn,
-        method: last.method,
+        receivedOn: last?.receivedOn || today,
+        method: last?.method || 'CASH',
         receipts,
         recordedBy: user._id,
       })

@@ -15,7 +15,7 @@ const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 
 const dueAmount = (d) => String(d.balance - d.waiting > 0 ? d.balance - d.waiting : d.balance)
 
-export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onAction }) {
+export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onAction, onSecurity }) {
   const user = useAuthStore((s) => s.user)
   const canEditDue = can(user, PERMISSIONS.EDIT_DUES)
   const mayUseSecurity = ['BUSINESS_OWNER', 'PROPERTY_MANAGER'].includes(user?.role)
@@ -28,6 +28,9 @@ export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onActio
   })
   const securityLeft = deposit.data?.status === 'HELD' ? Math.max(0, Number(deposit.data.amount || 0) - Number(deposit.data.adjusted || 0)) : 0
   const canFromSecurity = mayUseSecurity && securityLeft > 0
+
+  // The list puts the security on one bill of the resident only.
+  const toCome = bills.find((b) => b.security > 0)
 
   // The month this money pays: any open bill of this resident, not only the oldest.
   const [dueId, setDueId] = useState(first.rentDueId)
@@ -107,7 +110,9 @@ export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onActio
         <p className="font-bold text-ink-950">{due.name}</p>
         <p className="text-sm text-ink-600">{[due.place, due.property].filter(Boolean).join(' · ')}</p>
         <p className="text-sm text-ink-700">{monthLabel(due.billingMonth)} · <strong>{formatINR(due.balance)}</strong> pending</p>
+        {toCome ? <p className="text-sm text-ink-700">Security still to come: <strong>{formatINR(toCome.security)}</strong></p> : null}
       </div>
+      {toCome ? <Button variant="secondary" className="min-h-11" onClick={() => onSecurity(toCome)}>Collect security instead</Button> : null}
       <Field label="This money is for" hint={bills.length > 1 ? 'Choose which month’s bill it pays.' : 'This is the only open bill.'}>
         <Select value={dueId} onChange={pickMonth} disabled={bills.length < 2}>
           {bills.map((b) => (

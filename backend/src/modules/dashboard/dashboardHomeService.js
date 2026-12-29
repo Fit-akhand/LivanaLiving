@@ -10,12 +10,12 @@ import Enquiry from '../../models/Enquiry.js'
 import Expense from '../../models/Expense.js'
 import Payment from '../../models/Payment.js'
 import Property from '../../models/Property.js'
-import RentDue from '../../models/RentDue.js'
 import Room from '../../models/Room.js'
 import '../../models/Tenant.js'
 import Tenant from '../../models/Tenant.js'
 import { PERMISSIONS } from '../../constants/permissions.js'
 import { accessiblePropertyIds, createError, isOwner } from '../../services/access.js'
+import { pendingOf, pendingTotals } from '../../services/pendingService.js'
 import { listEndingAgreements } from '../../services/agreementEndingService.js'
 import { heldBedIds } from '../../services/bookingHolds.js'
 import { bedMapState } from '../../utils/bedMapRules.js'
@@ -23,7 +23,6 @@ import { collectionRows, rentCollectedIn, securityReceivedIn } from '../../servi
 import { currentMonth, dayRange, monthRange } from '../../utils/moneyDates.js'
 import { addDays, todayInIndia } from '../../utils/passRules.js'
 
-const UNPAID = ['PENDING', 'PARTIAL', 'OVERDUE']
 const CLOSED_COMPLAINTS = ['RESOLVED', 'CLOSED', 'CANCELLED']
 const sum = (rows, key = 'amount') => rows.reduce((total, row) => total + (row[key] || 0), 0)
 const dayOf = (value) => todayInIndia(new Date(value))
@@ -96,12 +95,12 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     expenseIds.length ? spent(first, last) : [],
     expenseIds.length ? spent(period.previous.from, period.previous.to) : [],
     expenseIds.length ? spent(today, today) : [],
-    dueIds.length ? RentDue.find({ ...scoped(dueIds), status: { $in: UNPAID }, billingMonth: { $lte: month } }).select('property tenant amount paidAmount dueDate billingMonth status').lean() : [],
+    // Bills up to the month chosen at the top, not later ones, and security still to come.
+    dueIds.length ? pendingOf({ organization: user.organization, propertyIds: dueIds, month }) : { bills: [], residents: new Map() },
   ])
 
-  const owed = unpaid
-    .map((d) => ({ ...d, left: d.amount - d.paidAmount, overdue: d.status === 'OVERDUE' || dayOf(d.dueDate) < today }))
-    .filter((d) => d.left > 0)
+  const owed = unpaid.bills
+  const pending = pendingTotals(unpaid.residents)
 
   const perDay = (rows, key) => {
     const totals = new Map()
@@ -133,9 +132,10 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const expenses = expenseIds.length ? { total: sum(costs), previous: sum(costsBefore), today: sum(costsToday) } : null
   const dues = dueIds.length
     ? {
-        // Only bills due up to the month chosen at the top, not later ones.
-        total: sum(owed, 'left'),
-        byMonth: sum(owed, 'left'),
+        // Rent and security still to come, together and apart.
+        total: pending.total,
+        rent: pending.rent,
+        security: pending.security,
         month: sum(owed.filter((d) => d.billingMonth === month), 'left'),
         overdue: sum(owed.filter((d) => d.overdue), 'left'),
         overdueTenants: new Set(owed.filter((d) => d.overdue).map((d) => id(d.tenant))).size,
@@ -179,16 +179,10 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
         .sort({ paymentDate: -1, verifiedAt: -1 }).limit(5).populate('tenant', 'name').select('tenant property amount method paymentDate').lean()
     : []
 
-  const byTenant = new Map()
-  for (const due of owed) {
-    const key = id(due.tenant)
-    const row = byTenant.get(key) || { tenant: key, property: id(due.property), amount: 0, since: due.dueDate, overdue: false }
-    row.amount += due.left
-    row.overdue ||= due.overdue
-    if (due.dueDate < row.since) row.since = due.dueDate
-    byTenant.set(key, row)
-  }
-  const top = [...byTenant.values()].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.amount - a.amount).slice(0, 5)
+  const top = [...unpaid.residents.values()]
+    .filter((r) => r.total > 0)
+    .map((r) => ({ tenant: id(r.tenant), property: id(r.property), amount: r.total, security: r.security, since: r.since || r.movedIn, overdue: r.overdue }))
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.amount - a.amount).slice(0, 5)
 
   const listed = [...recent.map((p) => id(p.tenant)), ...top.map((d) => d.tenant)]
   const [people, places] = await Promise.all([
@@ -207,14 +201,13 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
   const propertyRows = properties.map((p) => {
     const key = id(p)
     const counts = bedsByProperty.get(key) || blank()
-    const mine = (rows) => rows.filter((row) => id(row.property) === key)
     return {
       _id: p._id,
       name: p.name,
       city: p.city,
       ...(roomIds.some((r) => id(r) === key) ? { occupancy: percent(counts.occupied, counts.total), occupied: counts.occupied, beds: counts.total, vacant: counts.vacant } : {}),
       ...(payIds.some((r) => id(r) === key) ? { collection: rentCollectedIn(rows, month, key) } : {}),
-      ...(dueIds.some((r) => id(r) === key) ? { dues: sum(mine(owed), 'left') } : {}),
+      ...(dueIds.some((r) => id(r) === key) ? { dues: pendingTotals(unpaid.residents, p).total, duesSecurity: pendingTotals(unpaid.residents, p).security } : {}),
     }
   })
 
@@ -238,7 +231,7 @@ export const getDashboardHome = async ({ user, propertyId = null, month = curren
     agreements: endings ? endings.counts : null,
     properties: propertyRows,
     recentCollections: recent.map((p) => ({ _id: p._id, amount: p.amount, method: p.method, date: p.paymentDate, property: propertyName.get(id(p.property)) || null, tenant: person(id(p.tenant)) })),
-    topDues: top.map((d) => ({ amount: d.amount, since: d.since, overdue: d.overdue, property: propertyName.get(d.property) || null, tenant: person(d.tenant) })),
+    topDues: top.map((d) => ({ amount: d.amount, security: d.security, since: d.since, overdue: d.overdue, property: propertyName.get(d.property) || null, tenant: person(d.tenant) })),
     announcement: announcement ? { title: announcement.title, message: announcement.message, date: announcement.publishedAt || announcement.createdAt } : null,
   }
 }

@@ -1014,8 +1014,8 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal(home.expenses.total, await total(Expense, { status: 'ACTIVE', expenseDate: { $gte: start, $lt: end } }))
     assert.equal(home.net.total, home.collection.total - home.expenses.total)
     // Only bills due up to the month chosen at the top.
-    assert.equal(home.dues.total, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] }, billingMonth: { $lte: month } }, { $subtract: ['$amount', '$paidAmount'] }))
-    assert.equal(home.dues.byMonth, home.dues.total)
+    assert.equal(home.dues.rent, await total(RentDue, { status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] }, billingMonth: { $lte: month } }, { $subtract: ['$amount', '$paidAmount'] }))
+    assert.equal(home.dues.total, home.dues.rent + home.dues.security)
     // The daily line is money received each day, which is not the same thing as the month's collection.
     assert.ok(home.series.every((d) => d.collection >= 0))
     assert.equal(home.series.reduce((s, d) => s + d.expenses, 0), home.expenses.total)

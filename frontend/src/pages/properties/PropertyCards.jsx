@@ -55,7 +55,7 @@ export function PropertyListPage() {
               <dl className="grid grid-cols-3 gap-3">
                 <Figure label="Residents">{p.residents}</Figure>
                 {p.collection != null ? <Figure label="This month"><span className="text-success">{formatINR(p.collection)}</span></Figure> : null}
-                {p.dues != null ? <Figure label="Dues"><span className={p.dues ? 'text-danger' : ''}>{formatINR(p.dues)}</span></Figure> : null}
+                {p.dues != null ? <Figure label="Pending"><span className={p.dues ? 'text-danger' : ''}>{formatINR(p.dues)}</span></Figure> : null}
                 <Figure label="Complaints">{p.openComplaints}</Figure>
                 <Figure label="Employees">{p.employees ?? 0}</Figure>
               </dl>
@@ -113,7 +113,7 @@ export function PropertyDetailPage() {
         {p.beds != null ? <Stat icon={DoorOpen} tone="green" label="Free beds" value={p.vacant} hint="Can be booked" /> : null}
         <Stat icon={Users} tone="purple" label="Residents" value={p.residents} hint="Staying now" />
         {p.collection != null ? <Stat icon={Wallet} tone="green" label="Collected" value={formatINR(p.collection)} hint="This month" colorValue /> : null}
-        {p.dues != null ? <Stat icon={AlertTriangle} tone="red" label="Dues" value={formatINR(p.dues)} hint="Still to collect" colorValue={p.dues > 0} /> : null}
+        {p.dues != null ? <Stat icon={AlertTriangle} tone="red" label="Pending" value={formatINR(p.dues)} hint={p.duesSecurity ? `Includes ${formatINR(p.duesSecurity)} security` : 'Still to collect'} colorValue={p.dues > 0} /> : null}
         <Stat icon={MessageSquareWarning} tone="orange" label="Complaints" value={p.openComplaints} hint="Open" to="/complaints" />
       </div>
 

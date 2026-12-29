@@ -2,7 +2,6 @@ import Allocation from '../models/Allocation.js'
 import Bed from '../models/Bed.js'
 import Booking, { OPEN_BOOKING_STATUSES } from '../models/Booking.js'
 import Property from '../models/Property.js'
-import RentDue from '../models/RentDue.js'
 import RentPlan from '../models/RentPlan.js'
 import Room from '../models/Room.js'
 import '../models/Tenant.js'
@@ -10,6 +9,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { bedMapState } from '../utils/bedMapRules.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { accessiblePropertyIds, createError } from './access.js'
+import { pendingOf } from './pendingService.js'
 
 const byNumber = (key) => (a, b) => String(a[key]).localeCompare(String(b[key]), 'en', { numeric: true })
 const day = (value) => (value ? todayInIndia(new Date(value)) : null)
@@ -44,16 +44,14 @@ export const getRoomMap = async ({ user, propertyId }) => {
     Booking.find({ ...scope, status: { $in: OPEN_BOOKING_STATUSES }, bed: { $ne: null } }).select('bed guest.name guest.phone expectedMoveInDate').lean(),
   ])
   const tenantIds = allocations.map((a) => a.tenant?._id).filter(Boolean)
-  const [plans, dues] = await Promise.all([
+  const [plans, { residents }] = await Promise.all([
     RentPlan.find({ tenant: { $in: tenantIds }, status: 'ACTIVE' }).select('tenant monthlyRent').lean(),
-    RentDue.find({ tenant: { $in: tenantIds }, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).select('tenant amount paidAmount').lean(),
+    pendingOf({ organization: user.organization, tenantIds }),
   ])
 
   const allocationByBed = new Map(allocations.map((a) => [String(a.bed), a]))
   const bookingByBed = new Map(bookings.map((b) => [String(b.bed), b]))
   const rentByTenant = new Map(plans.map((p) => [String(p.tenant), p.monthlyRent]))
-  const dueByTenant = new Map()
-  for (const d of dues) dueByTenant.set(String(d.tenant), (dueByTenant.get(String(d.tenant)) || 0) + d.amount - d.paidAmount)
   const bedsByRoom = new Map()
   for (const bed of beds) {
     const key = String(bed.room)
@@ -81,7 +79,7 @@ export const getRoomMap = async ({ user, propertyId }) => {
         ? { booking: { _id: booking._id, name: booking.guest?.name || null, phone: booking.guest?.phone || null, moveInDate: day(booking.expectedMoveInDate) } }
         : {}),
       ...(resident && seesMoney.has(property)
-        ? { monthlyRent: rentByTenant.get(String(resident._id)) ?? null, pending: dueByTenant.get(String(resident._id)) || 0 }
+        ? { monthlyRent: rentByTenant.get(String(resident._id)) ?? null, pending: residents.get(String(resident._id))?.total || 0 }
         : {}),
     }
   }

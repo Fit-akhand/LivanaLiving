@@ -59,6 +59,7 @@ export const getResidentDashboard = async (user) => {
   const open = dues
     .map((d) => ({ _id: d._id, billingMonth: d.billingMonth, dueDate: d.dueDate, amount: d.amount - d.paidAmount, lateFee: d.lateFee || 0, overdue: d.status === 'OVERDUE' || todayInIndia(d.dueDate) < today }))
     .filter((d) => d.amount > 0)
+  const agreedDeposit = await agreedDepositOf(tenant._id, deposit)
   const verified = payments.find((p) => p.status === 'VERIFIED')
   const entry = (p) => ({ _id: p._id, amount: p.amount, method: p.method, status: p.status, date: p.paymentDate, billingMonth: p.rentDue?.billingMonth || null })
   const signed = documents.find((d) => d.status === 'COMPLETED') || documents[0]
@@ -79,12 +80,12 @@ export const getResidentDashboard = async (user) => {
     rent: plan ? { monthly: plan.monthlyRent, dueDay: plan.dueDay } : null,
     // The listed price, deposit and facilities of the resident's room. Their own rent is in `rent`.
     offer: { monthlyPrice: offer.monthlyPrice, deposit: offer.deposit, facilities: offer.facilities },
-    agreedDeposit: await agreedDepositOf(tenant._id, deposit),
+    agreedDeposit,
     dues: { total: open.reduce((sum, d) => sum + d.amount, 0), count: open.length, items: open.slice(0, 6) },
     nextDue: open[0] || null,
     lastPayment: verified ? entry(verified) : null,
     payments: payments.slice(0, 5).map(entry),
-    deposit: deposit ? { received: deposit.amount, agreed: deposit.agreedAmount || deposit.amount, settled: deposit.status === 'SETTLED' } : null,
+    deposit: deposit || agreedDeposit ? { received: deposit?.amount || 0, agreed: agreedDeposit || deposit?.amount || 0, settled: deposit?.status === 'SETTLED' } : null,
     openComplaints: complaints,
     food: {
       today: menu.today,

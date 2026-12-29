@@ -143,6 +143,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
   const [terms, setTerms] = useState(() => termsFrom({ agreementMonths: 11, lockInMonths: 11 }, today))
 
   const [security, setSecurity] = useState({
+    full: '',
     amount: '',
     receivedOn: today,
     method: 'UPI',
@@ -179,6 +180,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
     }))
     setSecurity((s) => ({
       ...s,
+      full: s.full === '' && offer.deposit != null ? String(offer.deposit) : s.full,
       amount: s.amount === '' && offer.deposit != null ? String(offer.deposit) : s.amount,
     }))
     if (!rentAmountTouched && offer.monthlyPrice) {
@@ -234,7 +236,10 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
 
   const step2Valid = !form.makeAgreement || !missingAgreement.length
   const secAmt = Number(security.amount || 0)
-  const step3Valid = secAmt === 0 || security.method !== 'UPI' || Boolean(security.reference.trim())
+  const fullSec = security.full === '' ? secAmt : Number(security.full)
+  const secLeft = Math.max(0, fullSec - secAmt)
+  const secWrong = fullSec < secAmt
+  const step3Valid = !secWrong && (secAmt === 0 || security.method !== 'UPI' || Boolean(security.reference.trim()))
   const step4Valid =
     !rentError &&
     (rent.mode === 'UNPAID' || (rentAmountNum >= 1 && (rent.method !== 'UPI' || Boolean(rent.reference.trim()))))
@@ -249,7 +254,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
       return
     }
     if (step === 3 && !step3Valid) {
-      toast.error('Enter the UPI transaction reference (UTR) for security, or change Paid by.')
+      toast.error(secWrong ? 'The full security cannot be less than what was received.' : 'Enter the UPI transaction reference (UTR) for security, or change Paid by.')
       return
     }
     setStep((s) => Math.min(STEPS.length, s + 1))
@@ -280,10 +285,11 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
               },
             }
           : {}),
-        ...(secAmt > 0
+        ...(fullSec > 0
           ? {
               security: {
                 amount: secAmt,
+                agreed: fullSec,
                 receivedOn: security.receivedOn || form.moveInDate,
                 method: security.method,
                 ...(security.reference.trim() ? { reference: security.reference.trim() } : {}),
@@ -525,11 +531,21 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
             <div>
               <h3 className="font-display text-lg text-ink-950">Security deposit</h3>
               <p className="mt-0.5 text-xs text-ink-600">
-                Enter how much security deposit they gave, or leave it blank / 0 if no security was taken.
+                Enter the full security and how much of it you have received. Received can be 0: the rest is shown as “Security still to come”.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Security amount (₹)" hint="Leave 0 if none">
+              <Field label="Full security (₹)" hint="0 if no security is taken">
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1"
+                  value={security.full}
+                  onChange={(e) => setSecurity({ ...security, full: e.target.value })}
+                />
+              </Field>
+              <Field label="Received now (₹)" hint="0 if nothing is received yet">
                 <Input
                   type="number"
                   inputMode="numeric"
@@ -569,6 +585,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
                 />
               </Field>
             </div>
+            {secWrong ? <p className="text-sm text-danger" role="alert">The full security cannot be less than what was received.</p> : secLeft ? <p className="rounded-xl bg-ink-50 p-3 text-sm text-ink-800">Security still to come: <strong>{formatINR(secLeft)}</strong></p> : null}
             {secAmt > 0 ? (
               <>
                 <UpiPhoto
@@ -737,7 +754,7 @@ export function AddResidentModal({ open, property, room, bed, onClose }) {
                 <span>Resident: <strong className="text-ink-950">{form.name}</strong></span>
                 <span>Shifted: <strong className="text-ink-950">{formatDate(form.moveInDate)}</strong></span>
                 <span>Monthly rent: <strong className="text-ink-950">{formatINR(monthlyRentNum)}</strong></span>
-                <span>Security: <strong className="text-ink-950">{secAmt > 0 ? formatINR(secAmt) : 'None'}</strong></span>
+                <span>Security: <strong className="text-ink-950">{fullSec > 0 ? `${formatINR(secAmt)} of ${formatINR(fullSec)}` : 'None'}</strong></span>
                 <span>Agreement: <strong className="text-ink-950">{form.makeAgreement ? 'Yes' : 'No'}</strong></span>
                 <span>Rent: <strong className="text-ink-950">{rent.mode === 'PAID' ? `${formatINR(rentAmountNum)} paid` : `${months.length} mo unpaid`}</strong></span>
               </div>

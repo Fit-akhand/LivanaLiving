@@ -54,9 +54,12 @@ export const getTenantDeposit = async ({ user, tenantId }) => {
   return Deposit.findOne({ tenant: tenantId })
 }
 
+const receiptOf = (user, data) => ({ amount: data.amount, method: data.method, receivedOn: data.receivedOn, recordedBy: user._id, recordedByName: user.name })
+
 export const saveDeposit = async ({ user, tenantId, data, key = null }) => {
   const tenant = await loadTenant(user, tenantId)
   await assertDepositAccess(user, tenant.property, true)
+  if (data.receivedOn > todayInIndia()) throw fail('The day cannot be after today.')
   const { result } = await saveOnce({
     user, key, action: 'SAVE_DEPOSIT', payload: { tenantId, ...data },
     work: async (session) => {
@@ -66,11 +69,25 @@ export const saveDeposit = async ({ user, tenantId, data, key = null }) => {
         if (data.amount < (existing.adjusted || 0)) {
           throw fail(`₹${existing.adjusted} of this deposit has already been adjusted towards rent.`, 400)
         }
+        const agreed = data.agreedAmount ?? existing.agreedAmount
+        if (agreed && agreed < data.amount) throw fail('The full security cannot be less than what was received.')
+        // The list of money received has to add up to the amount: a correction goes on the last part.
+        const parts = existing.receipts
+        if (!parts.length && existing.amount > 0) parts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
+        const change = data.amount - existing.amount
+        const last = parts.at(-1)
+        if (!last) {
+          if (data.amount > 0) parts.push(receiptOf(user, data))
+        } else if (last.amount + change > 0) Object.assign(last, { amount: last.amount + change, method: data.method, receivedOn: data.receivedOn })
+        else if (parts.length === 1) parts.pop()
+        else throw fail(`This security came in ${parts.length} parts. The total cannot go below ₹${existing.amount - last.amount + 1} here.`, 409)
         Object.assign(existing, data)
         await existing.save({ session })
         return existing
       }
-      const [created] = await Deposit.create([{ ...data, organization: user.organization, property: tenant.property, tenant: tenantId, recordedBy: user._id }], { session })
+      if (!data.amount && !data.agreedAmount) throw fail('Enter the full security.')
+      if (data.agreedAmount && data.agreedAmount < data.amount) throw fail('The full security cannot be less than what was received.')
+      const [created] = await Deposit.create([{ ...data, receipts: data.amount > 0 ? [receiptOf(user, data)] : [], organization: user.organization, property: tenant.property, tenant: tenantId, recordedBy: user._id }], { session })
       return created
     },
   })

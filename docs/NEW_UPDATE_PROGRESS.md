@@ -1,8 +1,8 @@
 # Progress
 
 - Phase 1: Ready for more residents - Done
-- Phase 2: Security still to come, and money saved only once - Working
-- Phase 3: Phone screens and even design - Not started
+- Phase 2: Security still to come, and money saved only once - Done
+- Phase 3: Phone screens and even design - Working
 - Phase 4: Complaints, reminders, meals, room list, Excel import - Not started
 - Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Not started
 - Phase 6: Employees, advances and salary entries - Not started
@@ -14,3 +14,5 @@
 ## Before going live
 - Phase 1: the owner reads the wording of /privacy and /terms (`frontend/src/pages/public/LegalPages.jsx`).
 - Phase 1: a manager needs View payments, Collect rent or View dues to open Rent, and View payments to open Payments.
+- Phases 1 and 2: with the owner's yes, run `backend/scripts/checkBeforeIndexes.js` on the live database (it only reads). Every count must be 0 before the new indexes go on.
+- Phase 2: "Pending" now includes security. Residents whose booking or deposit says more was agreed than received will show it.

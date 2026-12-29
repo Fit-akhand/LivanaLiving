@@ -1,9 +1,11 @@
 // The Rent and Payments pages: 50 rows at a time, with search and totals over everything that matches.
 import Payment from '../models/Payment.js'
+import Property from '../models/Property.js'
 import RentDue from '../models/RentDue.js'
 import Tenant from '../models/Tenant.js'
 import { PERMISSIONS } from '../constants/permissions.js'
-import { accessiblePropertyIds, createError, isOwner } from './access.js'
+import { accessiblePropertyIds, checkPropertyAccess, createError, isOwner } from './access.js'
+import { pendingOf, pendingTotals } from './pendingService.js'
 
 export const PAGE_SIZE = 50
 
@@ -38,12 +40,33 @@ const pageOf = async (Model, filter, { page, sort, populate }) => {
   return { rows, total, page, more: page * PAGE_SIZE < total }
 }
 
+// What is pending now (as on the dashboard), and who still has to give security: each resident once.
+const pendingHere = async ({ user, propertyId, tenants }) => {
+  const allowed = (await accessiblePropertyIds(user, SEES_DUES)).filter((p) => !propertyId || String(p) === String(propertyId))
+  const { residents } = await pendingOf({ organization: user.organization, propertyIds: allowed, tenantIds: tenants?.$in || null })
+  const names = new Map((await Property.find({ _id: { $in: allowed } }).select('name').lean()).map((p) => [String(p._id), p.name]))
+  return {
+    pending: pendingTotals(residents),
+    security: [...residents.values()].filter((r) => r.security > 0).sort((a, b) => b.security - a.security)
+      .map((r) => ({ tenantId: r.tenant, name: r.name, phone: r.phone, property: names.get(String(r.property)) || null, agreed: r.agreed, received: r.received, left: r.security })),
+  }
+}
+
+export const tenantPending = async ({ user, tenantId }) => {
+  const tenant = await Tenant.findOne({ _id: tenantId, organization: user.organization }).select('property').lean()
+  if (!tenant) throw createError('Tenant not found.', 404)
+  await checkPropertyAccess({ user, propertyId: tenant.property, permission: SEES_DUES })
+  const row = (await pendingOf({ organization: user.organization, tenantIds: [tenant._id] })).residents.get(String(tenantId))
+  return { rent: row?.rent || 0, security: row?.security || 0, total: row?.total || 0, overdue: Boolean(row?.overdue), agreed: row?.agreed || 0, received: row?.received || 0 }
+}
+
 export const rentPage = async ({ user, page = 1, status, propertyId, search }) => {
   const filter = await scope(user, SEES_DUES, propertyId)
   if (status) filter.status = status
   if (search) filter.tenant = { $in: await residentsLike(user.organization, search) }
 
-  const [list, [sums]] = await Promise.all([
+  const [pending, list, [sums]] = await Promise.all([
+    page === 1 ? pendingHere({ user, propertyId, tenants: filter.tenant }) : null,
     pageOf(RentDue, filter, {
       page, sort: { dueDate: -1, _id: -1 },
       populate: [{ path: 'tenant', select: 'name phone' }, { path: 'property', select: 'name' }],
@@ -55,7 +78,7 @@ export const rentPage = async ({ user, page = 1, status, propertyId, search }) =
     ]),
   ])
   const { amount = 0, paid = 0 } = sums || {}
-  return { ...list, totals: { amount, paid, left: Math.max(0, amount - paid) } }
+  return { ...list, ...(pending || {}), totals: { amount, paid, left: Math.max(0, amount - paid) } }
 }
 
 export const paymentPage = async ({ user, page = 1, status, method, propertyId, search }) => {

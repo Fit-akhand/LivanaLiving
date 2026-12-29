@@ -3,12 +3,11 @@
 import Allocation from '../models/Allocation.js'
 import Booking from '../models/Booking.js'
 import Deposit from '../models/Deposit.js'
-import RentDue from '../models/RentDue.js'
 import RentPlan from '../models/RentPlan.js'
 import '../models/Bed.js'
 import '../models/Room.js'
 import { PERMISSIONS } from '../constants/permissions.js'
-import { todayInIndia } from '../utils/passRules.js'
+import { pendingOf } from './pendingService.js'
 import { accessiblePropertyIds, isOwner } from './access.js'
 import { KYC_VIEW_PERMISSIONS } from './kycService.js'
 import { getTenants } from './tenantService.js'
@@ -29,10 +28,10 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
   ])
 
   const ids = tenants.map((t) => t._id)
-  const [allocations, plans, dues, deposits, booked] = await Promise.all([
+  const [allocations, plans, { residents }, deposits, booked] = await Promise.all([
     Allocation.find({ tenant: { $in: ids }, status: 'ACTIVE' }).select('tenant room bed').populate('room', 'roomNumber floor').populate('bed', 'bedNumber').lean(),
     RentPlan.find({ tenant: { $in: ids }, status: 'ACTIVE' }).select('tenant monthlyRent dueDay').lean(),
-    RentDue.find({ tenant: { $in: ids }, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } }).select('tenant amount paidAmount dueDate status').lean(),
+    pendingOf({ organization: user.organization, tenantIds: ids }),
     Deposit.find({ tenant: { $in: ids } }).select('tenant amount agreedAmount status').lean(),
     // People who moved in through a booking: whoever manages bookings looks after their papers.
     Booking.find({ tenant: { $in: ids }, status: 'COMPLETED' }).distinct('tenant'),
@@ -42,16 +41,6 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
   const plan = byTenant(plans)
   const deposit = byTenant(deposits)
   const cameByBooking = new Set(booked.map(String))
-  const today = todayInIndia()
-  const pending = new Map()
-  for (const due of dues) {
-    const left = due.amount - due.paidAmount
-    if (left <= 0) continue
-    const sum = pending.get(String(due.tenant)) || { amount: 0, overdue: false }
-    sum.amount += left
-    if (due.status === 'OVERDUE' || todayInIndia(due.dueDate) < today) sum.overdue = true
-    pending.set(String(due.tenant), sum)
-  }
 
   return tenants.map((t) => {
     const id = String(t._id)
@@ -61,6 +50,8 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
       ? [...(t.kyc?.documents || [])].reverse().find((d) => d.kind === 'PHOTO' && d.mimeType?.startsWith('image/'))
       : null
     const held = deposit.get(id)
+    const owes = residents.get(id)
+    const agreed = owes?.agreed || held?.agreedAmount || held?.amount || 0
 
     return {
       _id: t._id,
@@ -74,8 +65,8 @@ export const getTenantCards = async ({ user, propertyId, status }) => {
       agreementEndDate: t.agreementEndDate,
       photoId: photo?._id || null,
       ...(seesRooms.has(property) ? { stay: here ? { roomNumber: here.room?.roomNumber || null, bedNumber: here.bed?.bedNumber || null, floor: here.room?.floor ?? null } : null } : {}),
-      ...(seesMoney.has(property) ? { rent: plan.get(id) ? { monthly: plan.get(id).monthlyRent, dueDay: plan.get(id).dueDay } : null, pending: pending.get(id) || { amount: 0, overdue: false } } : {}),
-      ...(isOwner(user) || seesDeposits.has(property) ? { deposit: held ? { received: held.amount, agreed: held.agreedAmount || held.amount, settled: held.status === 'SETTLED' } : null } : {}),
+      ...(seesMoney.has(property) ? { rent: plan.get(id) ? { monthly: plan.get(id).monthlyRent, dueDay: plan.get(id).dueDay } : null, pending: { amount: owes?.total || 0, rent: owes?.rent || 0, security: owes?.security || 0, overdue: Boolean(owes?.overdue) } } : {}),
+      ...(isOwner(user) || seesDeposits.has(property) ? { deposit: held || agreed ? { received: held?.amount || 0, agreed, settled: held?.status === 'SETTLED' } : null } : {}),
     }
   })
 }
