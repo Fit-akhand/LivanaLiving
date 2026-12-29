@@ -10,6 +10,7 @@ import { Card, ErrorState, Select, Skeleton } from '../../components/ui'
 import { Delta, Empty, Greeting, IconCircle, Line, Panel, QuickActions, Stat } from '../../components/dashboard/parts'
 import { EndlessRow } from '../../components/dashboard/EndlessRow'
 import { CollectRent } from '../../components/money/CollectRent'
+import { ExpenseBreakdown } from '../../components/money/ExpenseBreakdown'
 import { MoneyCompare } from '../../components/dashboard/chartSummary'
 
 const LazyMoneyChart = lazy(() =>
@@ -83,6 +84,7 @@ export function DashboardPage() {
   const months = lastMonths()
   const [month, setMonth] = useState(months[0])
   const [collecting, setCollecting] = useState(false)
+  const [opened, setOpened] = useState(null)
   const home = useQuery({
     queryKey: ['dashboard', 'home', propertyId || '', month],
     queryFn: () => dashboardApi.home({ month, ...(propertyId ? { propertyId } : {}) }),
@@ -114,7 +116,7 @@ export function DashboardPage() {
     collection: collection && { icon: Wallet, tone: 'green', label: `Rent collected (${name})`, value: formatINR(collection.total), colorValue: true, hint: vs(collection), to: '/payments' },
     monthDues: dues && { icon: ReceiptText, tone: 'orange', label: `${name} dues`, value: formatINR(dues.month), hint: 'Still to collect for the month', to: rentTo },
     dues: dues && { icon: AlertTriangle, tone: dues.total ? 'red' : 'green', label: 'Total pending', value: formatINR(dues.total), colorValue: true, hint: <>{dues.overdue ? `${formatINR(dues.overdue)} overdue` : 'Nothing overdue'}{dues.security ? <span className="block">Rent {formatINR(dues.rent)} · security {formatINR(dues.security)}</span> : null}</>, to: rentTo },
-    expenses: expenses && { icon: ChartNoAxesColumn, tone: 'purple', label: `Expenses (${name})`, value: formatINR(expenses.total), hint: <>{vs(expenses, false)}{period.running ? <span className="block">Today {formatINR(expenses.today)}</span> : null}</>, to: '/expenses' },
+    expenses: expenses && { icon: ChartNoAxesColumn, tone: 'purple', label: `Expenses (${name})`, value: formatINR(expenses.total), hint: <>{vs(expenses, false)}{period.running ? <span className="block">Today {formatINR(expenses.today)}</span> : null}</>, onClick: () => setOpened({ title: `Expenses in ${name}`, params: { month: period.month, ...(propertyId ? { propertyId } : {}) } }) },
     net: net && { icon: BarChart3, tone: 'blue', label: `Net income (${name})`, value: formatINR(net.total), colorValue: net.total >= 0, hint: vs(net) },
     properties: { icon: Building2, tone: 'blue', label: 'Properties', value: data.portfolio.properties, hint: `${data.portfolio.cities} ${data.portfolio.cities === 1 ? 'city' : 'cities'}`, to: '/properties' },
     rooms: beds && { icon: DoorOpen, tone: 'teal', label: 'Rooms', value: beds.rooms, hint: `On ${beds.floors} floor${beds.floors === 1 ? '' : 's'}`, to: '/rooms' },
@@ -156,6 +158,7 @@ export function DashboardPage() {
 
   return (
     <div className={cx('grid grid-cols-1 gap-4', home.isPlaceholderData && 'opacity-60')}>
+      <ExpenseBreakdown opened={opened} onClose={() => setOpened(null)} />
       <Greeting name={user?.name?.split(' ')[0] || 'there'} subtitle={owner ? 'How your properties are doing.' : 'What’s happening at your property today.'}>
         {collection || expenses ? (
           <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month shown" className="!w-full sm:!w-52">

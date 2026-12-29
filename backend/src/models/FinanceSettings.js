@@ -12,6 +12,8 @@ const financeSettingsSchema = new mongoose.Schema(
       graceDays: { type: Number, default: 3, min: 0, max: 30 },
       maxAmount: { type: Number, default: null, min: 0 },
     },
+    // Written on every expense paid by UPI, bank transfer or card.
+    onlinePayerName: { type: String, trim: true, maxlength: 80, default: '' },
     // Days of notice a resident must give before moving out.
     noticePeriodDays: { type: Number, default: 30, min: 0, max: 120 },
   },

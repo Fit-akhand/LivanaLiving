@@ -6,6 +6,8 @@ import { attendanceApi, employeeApi, payrollApi, propertyApi } from '../../servi
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
+import { SpentBy } from '../../components/money/SpentBy'
+import { isOnline } from '../../utils/expenses'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -172,13 +174,13 @@ export function EmployeeDetailPage() {
   const records = useQuery({ queryKey: ['attendance-month', id, month], queryFn: () => attendanceApi.month({ employeeId: id, month }) })
   const adjustments = useQuery({ queryKey: ['adjustments', id], queryFn: () => payrollApi.adjustments({ employeeId: id }), enabled: mayPay })
   const [adjOpen, setAdjOpen] = useState(false)
-  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), method: 'CASH', givenBy: user?.name || '' })
+  const [adj, setAdj] = useState({ type: 'ADVANCE', amount: '', reason: '', date: todayText(), method: 'CASH', spentBy: '' })
   const [leftOpen, setLeftOpen] = useState(false)
 
   const addAdj = useMutation({
     mutationFn: () => payrollApi.addAdjustment({
       employeeId: id, type: adj.type, amount: Number(adj.amount), reason: adj.reason || null, date: adj.date,
-      ...(adj.type === 'ADVANCE' ? { method: adj.method, givenBy: adj.givenBy || null } : {}),
+      ...(adj.type === 'ADVANCE' ? { method: adj.method, spentBy: isOnline(adj.method) ? null : adj.spentBy || null } : {}),
     }),
     onSuccess: () => {
       toast.success(adj.type === 'ADVANCE' ? 'Advance saved and added to expenses.' : 'Entry added.')
@@ -284,20 +286,18 @@ export function EmployeeDetailPage() {
           <Field label="Reason"><Input value={adj.reason} onChange={(ev) => setAdj({ ...adj, reason: ev.target.value })} /></Field>
           {adj.type === 'ADVANCE' ? (
             <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Given as">
-                  <Select value={adj.method} onChange={(ev) => setAdj({ ...adj, method: ev.target.value })}>
-                    {METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Given by"><Input value={adj.givenBy} onChange={(ev) => setAdj({ ...adj, givenBy: ev.target.value })} /></Field>
-              </div>
+              <Field label="Given as">
+                <Select value={adj.method} onChange={(ev) => setAdj({ ...adj, method: ev.target.value })}>
+                  {METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </Select>
+              </Field>
+              <SpentBy propertyId={e.property?._id || e.property} method={adj.method} value={adj.spentBy} onChange={(spentBy) => setAdj({ ...adj, spentBy })} />
               <p className="text-xs text-ink-600">The advance is saved as a Salary expense today. It is taken back from the next salaries, so the salary paid later is only the rest.</p>
             </>
           ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAdjOpen(false)}>Cancel</Button>
-            <Button loading={addAdj.isPending} disabled={!adj.amount} onClick={() => addAdj.mutate()}>Add</Button>
+            <Button loading={addAdj.isPending} disabled={!adj.amount || (adj.type === 'ADVANCE' && adj.method === 'CASH' && !adj.spentBy)} onClick={() => addAdj.mutate()}>Add</Button>
           </div>
         </div>
       </Modal>

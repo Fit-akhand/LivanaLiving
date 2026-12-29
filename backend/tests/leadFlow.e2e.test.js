@@ -313,7 +313,8 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
     assert.equal(paid.payments.thisMonth.amount, before.payments.thisMonth.amount + 1500)
     assert.equal(paid.rent.outstanding, before.rent.outstanding + 6000 - 3500)
 
-    const spend = (amount, expenseDate) => ok('staff', 'POST', '/expenses', { propertyId: ids.property, category: 'FOOD', amount, paymentMethod: 'CASH', expenseDate })
+    const spentBy = (await ok('staff', 'GET', `/expenses/payers?propertyId=${ids.property}`)).people[0].id
+    const spend = (amount, expenseDate) => ok('staff', 'POST', '/expenses', { propertyId: ids.property, category: 'FOOD', amount, paymentMethod: 'CASH', spentBy, expenseDate })
     await spend(500, today)
     await spend(300, monthStart)
     await spend(1000, lastMonth)

@@ -28,6 +28,28 @@ export const propertyIdParamSchema = z.object({
 })
 
 // --------------------------------------------------
+// WHO PAID, TRANSACTION NUMBER
+// --------------------------------------------------
+
+export const payerIdSchema = z
+  .string()
+  .regex(/^(user|employee):[a-f\d]{24}$/i, 'Choose who spent the cash.')
+  .optional()
+  .nullable()
+
+const transactionNumberSchema = z
+  .string()
+  .trim()
+  .max(60, 'The transaction number cannot exceed 60 characters')
+  .optional()
+  .nullable()
+
+export const payerFilterSchema = z
+  .string()
+  .regex(/^(none|online|(user|employee):[a-f\d]{24})$/i, 'Invalid choice.')
+  .optional()
+
+// --------------------------------------------------
 // CREATE EXPENSE
 // --------------------------------------------------
 
@@ -60,6 +82,11 @@ export const createExpenseSchema = z.object({
   }),
 
   expenseDate: z.coerce.date(),
+
+  // Who spent the cash: a key from GET /expenses/payers.
+  spentBy: payerIdSchema,
+
+  transactionNumber: transactionNumberSchema,
 
   description: z
     .string()
@@ -131,6 +158,11 @@ export const updateExpenseSchema = z
       .optional(),
 
     expenseDate: z.coerce.date().optional(),
+
+    // "online" writes the set name on an old online entry that has none.
+    spentBy: z.union([z.literal('online'), payerIdSchema]),
+
+    transactionNumber: transactionNumberSchema,
 
     description: z
       .string()
@@ -225,6 +257,8 @@ export const expenseListQuerySchema = z.object({
       'VOIDED',
     ])
     .optional(),
+
+  payer: payerFilterSchema,
 
   startDate: z.coerce.date().optional(),
 

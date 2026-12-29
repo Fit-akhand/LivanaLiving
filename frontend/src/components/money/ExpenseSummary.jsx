@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, Printer } from 'lucide-react'
 import { advanceApi, expenseApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Field, Input, Select, StatCard, TableSkeleton } from '../ui'
+import { ExpenseBreakdown } from './ExpenseBreakdown'
 import { canSeeAdvances } from './Advances'
 import { useAuthStore } from '../../store/authStore'
 import { asArray } from '../../utils/collections'
@@ -11,7 +12,7 @@ import { downloadCsv } from '../../utils/csv'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
 import { todayIndia } from '../../utils/dates'
 import { printArea } from '../../utils/print'
-import { categoryLabel, person, roleWord, words } from '../../utils/expenses'
+import { categoryLabel, payerName, person, roleWord, words } from '../../utils/expenses'
 import { DateInput } from '../ui/DateInput'
 
 const lastDay = (month) => {
@@ -31,13 +32,14 @@ const periodFor = (choice, today = todayIndia()) => {
 }
 
 // One question answered: each line with its amount and a bar for its share.
-function Breakdown({ title, rows, total }) {
+function Breakdown({ title, rows, total, onOpen }) {
   return (
     <Card className="p-4">
       <h2 className="border-b border-line pb-2 font-semibold text-ink-950">{title}</h2>
       <ul className="divide-y divide-line">
         {rows.map((row) => (
-          <li key={row.key} className="py-2.5 text-sm">
+          <li key={row.key} className={`py-2.5 text-sm ${onOpen ? 'relative hover:bg-ink-50' : ''}`}>
+            {onOpen ? <button type="button" className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30" aria-label={`See what is in ${row.label}`} onClick={() => onOpen(row)} /> : null}
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 break-words text-ink-950">{row.label}<span className="ml-2 text-xs text-ink-500">{row.count} {row.count === 1 ? 'entry' : 'entries'}</span></span>
               <span className="shrink-0 font-semibold tabular text-ink-950">{formatINR(row.total)}</span>
@@ -51,14 +53,16 @@ function Breakdown({ title, rows, total }) {
   )
 }
 
-export function ExpenseSummary({ propertyId, category }) {
+export function ExpenseSummary({ propertyId, category, payer }) {
+  const [opened, setOpened] = useState(null)
   const user = useAuthStore((s) => s.user)
   const [choice, setChoice] = useState('THIS_MONTH')
   const [dates, setDates] = useState(() => periodFor('THIS_MONTH'))
   const period = choice === 'CUSTOM' ? dates : periodFor(choice)
   const valid = Boolean(period.from && period.to && period.from <= period.to)
   const scope = propertyId ? { propertyId } : {}
-  const params = { ...period, ...scope, ...(category ? { category } : {}) }
+  const params = { ...period, ...scope, ...(category ? { category } : {}), ...(payer ? { payer } : {}) }
+  const open = (title, extra = {}) => setOpened({ title, params: { ...params, ...extra } })
   const query = useQuery({ queryKey: ['expense-summary', params], queryFn: () => expenseApi.summary(params), enabled: valid, placeholderData: (previous) => previous })
   const showAdvances = canSeeAdvances(user)
   const advances = useQuery({ queryKey: ['advance-summary', { ...period, ...scope }], queryFn: () => advanceApi.summary({ ...period, ...scope }), enabled: valid && showAdvances })
@@ -68,12 +72,12 @@ export function ExpenseSummary({ propertyId, category }) {
   const download = () => {
     const rows = asArray(data.days).flatMap((day) => day.items.map((e) => ({
       date: day.date, property: nameOf(e.property), category: categoryLabel(e), paidTo: e.paidTo || '', description: e.description || '',
-      method: words(e.paymentMethod), amount: e.amount, addedBy: person(e.recordedBy?.name, e.recordedBy?.role),
+      method: words(e.paymentMethod), payer: payerName(e), transactionNumber: e.transactionNumber || '', bill: e.noBill ? 'No bill' : e.bills?.length ? 'Yes' : '', amount: e.amount, addedBy: person(e.recordedBy?.name, e.recordedBy?.role),
       changedBy: e.updatedBy ? person(e.updatedBy.name, e.updatedBy.role) : '',
     })))
     downloadCsv(`expenses-${period.from}-to-${period.to}`, [
       ['date', 'Date'], ['property', 'Property'], ['category', 'Category'], ['paidTo', 'Paid to / where'], ['description', 'Description'],
-      ['method', 'Paid by'], ['amount', 'Amount'], ['addedBy', 'Added by'], ['changedBy', 'Last changed by'],
+      ['method', 'How'], ['payer', 'Who paid'], ['transactionNumber', 'Transaction number'], ['bill', 'Bill'], ['amount', 'Amount'], ['addedBy', 'Added by'], ['changedBy', 'Last changed by'],
     ], rows)
   }
 
@@ -108,14 +112,15 @@ export function ExpenseSummary({ propertyId, category }) {
         <div className="print-area print-flow grid gap-4">
           <p className="text-sm font-semibold text-ink-800">{formatDate(period.from)} to {formatDate(period.to)}{category ? ` · ${words(category)} only` : ''}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <StatCard label="Total spent" value={formatINR(data.total)} hint={`${data.count} ${data.count === 1 ? 'entry' : 'entries'}`} />
+            <StatCard label="Total spent" value={formatINR(data.total)} hint={`${data.count} ${data.count === 1 ? 'entry' : 'entries'} · tap to see them`} onClick={() => open('Total spent')} />
             {taken ? <StatCard label="Advance taken from residents" value={formatINR(taken.taken)} hint={`${taken.count} ${taken.count === 1 ? 'entry' : 'entries'}`} /> : null}
           </div>
           {data.count ? (
             <div className="grid items-start gap-4 lg:grid-cols-2">
-              <Breakdown title="Where: by property" total={data.total} rows={data.byProperty.map((r) => ({ ...r, key: r._id, label: r.name, detail: r.categories.map((c) => `${words(c.category)} ${formatINR(c.total)}`).join(' · ') }))} />
-              <Breakdown title="On what: by category" total={data.total} rows={data.byCategory.map((r) => ({ ...r, key: r.category, label: words(r.category), count: asArray(data.days).flatMap((d) => d.items).filter((e) => e.category === r.category).length }))} />
+              <Breakdown title="Where: by property" total={data.total} onOpen={(r) => open(r.name, { propertyId: r._id })} rows={data.byProperty.map((r) => ({ ...r, key: r._id, label: r.name, detail: r.categories.map((c) => `${words(c.category)} ${formatINR(c.total)}`).join(' · ') }))} />
+              <Breakdown title="On what: by category" total={data.total} onOpen={(r) => open(r.label, { category: r.category })} rows={data.byCategory.map((r) => ({ ...r, key: r.category, label: words(r.category), count: asArray(data.days).flatMap((d) => d.items).filter((e) => e.category === r.category).length }))} />
               <Breakdown title="Paid to" total={data.total} rows={data.byPaidTo.map((r) => ({ ...r, key: r.name || '-', label: r.name || 'Not written' }))} />
+              <Breakdown title="Who paid" total={data.total} onOpen={(r) => open(`Paid by: ${r.label}`, { payer: r.id })} rows={data.bySpender.map((r) => ({ ...r, key: r.id, label: r.name || 'Not written', detail: r.kind === 'ONLINE' ? 'Online payments' : '' }))} />
               <Breakdown title="Added by" total={data.total} rows={data.byPerson.map((r) => ({ ...r, key: `${r.name}-${r.role}`, label: r.name, detail: roleWord(r.role) }))} />
             </div>
           ) : <EmptyState title="No expenses in these dates" description="Choose other dates, or record an expense." />}
@@ -133,6 +138,7 @@ export function ExpenseSummary({ propertyId, category }) {
           ) : null}
         </div>
       ) : null}
+      <ExpenseBreakdown opened={opened} onClose={() => setOpened(null)} />
     </div>
   )
 }

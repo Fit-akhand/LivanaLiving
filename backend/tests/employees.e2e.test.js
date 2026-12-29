@@ -108,7 +108,9 @@ describe('Employees, attendance and salaries', { skip: !uri && 'set E2E_MONGO_UR
     const { payrolls } = await ok('manager', 'GET', `/payroll?month=${month}&propertyId=${ids.home}`)
     const slip = payrolls.find((p) => String(p.employee._id) === String(ids.ravi))
     assert.equal(slip.advanceRecovered, 4000)
-    await ok('manager', 'POST', `/payroll/${slip._id}/pay`, { method: 'CASH', paidOn: today })
+    assert.equal((await call('manager', 'POST', `/payroll/${slip._id}/pay`, { method: 'CASH', paidOn: today })).status, 400, 'cash needs the person who spent it')
+    const spentBy = (await ok('manager', 'GET', `/expenses/payers?propertyId=${ids.home}`)).people.find((p) => p.kind === 'MANAGER').id
+    await ok('manager', 'POST', `/payroll/${slip._id}/pay`, { method: 'CASH', paidOn: today, spentBy })
 
     const spent = await db.collection('expenses').find({ paidTo: 'Ravi Cook', category: 'SALARY', status: 'ACTIVE' }).toArray()
     assert.equal(spent.reduce((s, e) => s + e.amount, 0), Math.round(slip.grossPay + slip.bonus - slip.deductions), 'advance + salary paid = what was earned')

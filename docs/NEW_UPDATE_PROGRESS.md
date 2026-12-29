@@ -4,8 +4,8 @@
 - Phase 2: Security still to come, and money saved only once - Done
 - Phase 3: Phone screens and even design - Done
 - Phase 4: Complaints, reminders, meals, room list, Excel import - Done
-- Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Working
-- Phase 6: Employees, advances and salary entries - Not started
+- Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Done
+- Phase 6: Employees, advances and salary entries - Working
 - Phase 7: Cash with managers and End of day - Not started
 - Phase 8: Accountant sign-in and checks - Not started
 - Phase 9: Bank statement and month end - Not started
@@ -18,3 +18,5 @@
 - Phase 2: "Pending" now includes security. Residents whose booking or deposit says more was agreed than received will show it.
 - Phase 4: on the live site a resident can still read other residents' complaints by changing the address. It is fixed here and closes when this is deployed.
 - Phase 4: new unique indexes are only on new, empty collections (reminder days, meals, room lists). Nothing to check.
+- Phase 5: the owner sets Rent rules → "Name for online payments" first. Until then online expenses show "Not written".
+- Phase 5: nothing old is changed. Older expenses from ₹500 without a bill will show "No bill", and who paid shows "Not written".

@@ -57,9 +57,9 @@ export function Delta({ now, before, label, upIsGood = true, money }) {
   )
 }
 
-export function Stat({ icon, tone = 'brand', label, value, hint, to, colorValue = false, footer }) {
+export function Stat({ icon, tone = 'brand', label, value, hint, to, onClick, colorValue = false, footer }) {
   const body = (
-    <Card className={cx('group flex h-full flex-col gap-2.5 p-3.5 sm:gap-3 sm:p-4', to && 'pressable hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-lg')}>
+    <Card className={cx('group flex h-full flex-col gap-2.5 p-3.5 sm:gap-3 sm:p-4', (to || onClick) && 'pressable hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-lg')}>
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3.5">
         <IconCircle icon={icon} tone={tone} className="!h-9 !w-9 !rounded-xl transition-transform duration-200 group-hover:scale-105 sm:!h-11 sm:!w-11" />
         <div className="min-w-0">
@@ -71,6 +71,7 @@ export function Stat({ icon, tone = 'brand', label, value, hint, to, colorValue 
       {footer ? <p className={cx('mt-auto rounded-lg px-2 py-1.5 text-center text-xs font-semibold', TONES[tone])}>{footer}</p> : null}
     </Card>
   )
+  if (onClick) return <button type="button" onClick={onClick} className="block w-full rounded-[var(--ll-radius)] text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30">{body}</button>
   return to ? <Link to={to} className="block rounded-[var(--ll-radius)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30">{body}</Link> : body
 }
 

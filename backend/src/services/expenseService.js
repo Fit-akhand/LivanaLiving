@@ -6,8 +6,13 @@ import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import StaffAssignment from '../models/StaffAssignment.js'
 
 import { PERMISSIONS } from '../constants/permissions.js'
+import { currentBills, isOnline, MAX_BILLS, payerKey, showExpense } from '../utils/expenseRules.js'
 import { expenseChanges } from '../utils/expenseSummary.js'
 import { todayInIndia } from '../utils/passRules.js'
+import { isPhoto } from '../utils/photoCheck.js'
+import { accessiblePropertyIds, createError } from './access.js'
+import { payerFilter, payerFor } from './expensePayerService.js'
+import { deleteKycFile, saveKycFile } from './kycStorage.js'
 
 // Money is already spent when it is recorded, so an expense is never dated after today in India.
 export const assertExpenseDateNotAhead = (value) => {
@@ -17,542 +22,144 @@ export const assertExpenseDateNotAhead = (value) => {
 }
 
 // --------------------------------------------------
-// ERROR
+// WHO MAY DO WHAT
 // --------------------------------------------------
 
-const createError = (
-  message,
-  statusCode
-) => {
-  const error = new Error(message)
+const needOrganization = (user) => {
+  if (!user.organization) throw createError('User is not associated with an organization.', 400)
+}
 
-  error.statusCode = statusCode
+// The owner, or a manager or team member with one of these permissions on this property.
+const checkExpenseAccess = async ({ user, propertyId, permission }) => {
+  needOrganization(user)
+  if (user.role === 'BUSINESS_OWNER') return
+  if (!['PROPERTY_MANAGER', 'STAFF'].includes(user.role)) throw createError('You are not authorized to access expenses.', 403)
 
-  return error
+  const assignment = user.role === 'PROPERTY_MANAGER'
+    ? await PropertyManagerAssignment.findOne({ manager: user._id, property: propertyId, status: 'ACTIVE' })
+    : await StaffAssignment.findOne({ staff: user._id, property: propertyId, status: 'ACTIVE' })
+  if (!assignment) throw createError('You are not assigned to this property.', 403)
+  if (permission && !assignment.permissions.includes(permission)) throw createError('You do not have permission to perform this action.', 403)
+}
+
+const findExpense = async (user, expenseId, select = '') => {
+  needOrganization(user)
+  const expense = await Expense.findOne({ _id: expenseId, organization: user.organization }).select(select)
+  if (!expense) throw createError('Expense not found.', 404)
+  return expense
+}
+
+const withPeople = (query) =>
+  query
+    .populate('recordedBy', 'name email role')
+    .populate('voidedBy', 'name email role')
+    .populate('updatedBy', 'name role')
+    .lean()
+
+const remember = (expense, user, changes) => {
+  expense.updatedBy = user._id
+  expense.history.push({ by: user._id, byName: user.name, byRole: user.role, changes })
 }
 
 // --------------------------------------------------
-// PROPERTY ACCESS
+// CREATE
 // --------------------------------------------------
 
-const checkExpenseAccess = async ({
-  user,
-  propertyId,
-  permission,
-}) => {
-  if (!user.organization) {
-    throw createError(
-      'User is not associated with an organization.',
-      400
-    )
-  }
+export const createExpense = async ({ user, expenseData }) => {
+  const { propertyId, category, amount, paymentMethod, expenseDate, description, receiptUrl, paidTo, otherType, spentBy, transactionNumber } = expenseData
 
-  // BUSINESS OWNER
-  if (
-    user.role === 'BUSINESS_OWNER'
-  ) {
-    return
-  }
+  if (!(await Property.exists({ _id: propertyId, organization: user.organization }))) throw createError('Property not found.', 404)
+  await checkExpenseAccess({ user, propertyId, permission: PERMISSIONS.ADD_EXPENSES })
+  assertExpenseDateNotAhead(expenseDate)
 
-  // PROPERTY MANAGER
-  if (
-    user.role === 'PROPERTY_MANAGER'
-  ) {
-    const assignment =
-      await PropertyManagerAssignment.findOne({
-        manager: user._id,
-        property: propertyId,
-        status: 'ACTIVE',
-      })
-
-    if (!assignment) {
-      throw createError(
-        'You are not assigned to this property.',
-        403
-      )
-    }
-
-    if (
-      permission &&
-      !assignment.permissions.includes(
-        permission
-      )
-    ) {
-      throw createError(
-        'You do not have permission to perform this action.',
-        403
-      )
-    }
-
-    return
-  }
-
-  // STAFF
-if (user.role === 'STAFF') {
-  const assignment = await StaffAssignment.findOne({
-    staff: user._id,
+  const expense = await Expense.create({
+    organization: user.organization,
     property: propertyId,
-    status: 'ACTIVE',
-  })
-
-  if (!assignment) {
-    throw createError(
-      'You are not assigned to this property.',
-      403
-    )
-  }
-
-  if (
-    permission &&
-    !assignment.permissions.includes(permission)
-  ) {
-    throw createError(
-      'You do not have permission to perform this action.',
-      403
-    )
-  }
-
-  return
-}
-
-  throw createError(
-    'You are not authorized to access expenses.',
-    403
-  )
-}
-
-// --------------------------------------------------
-// VERIFY PROPERTY
-// --------------------------------------------------
-
-const getProperty = async ({
-  user,
-  propertyId,
-}) => {
-  const property =
-    await Property.findOne({
-      _id: propertyId,
-      organization: user.organization,
-    })
-
-  if (!property) {
-    throw createError(
-      'Property not found.',
-      404
-    )
-  }
-
-  return property
-}
-
-// --------------------------------------------------
-// CREATE EXPENSE
-// --------------------------------------------------
-
-export const createExpense = async ({
-  user,
-  expenseData,
-}) => {
-  const {
-    propertyId,
     category,
     amount,
     paymentMethod,
     expenseDate,
-    description,
-    receiptUrl,
-    paidTo,
-    otherType,
-  } = expenseData
-
-  await getProperty({
-    user,
-    propertyId,
+    description: description || null,
+    receiptUrl: receiptUrl || null,
+    paidTo: paidTo || null,
+    otherType: category === 'OTHER' ? otherType || null : null,
+    paidBy: await payerFor({ organization: user.organization, propertyId, method: paymentMethod, spentBy }),
+    transactionNumber: paymentMethod === 'CASH' ? null : transactionNumber || null,
+    recordedBy: user._id,
+    status: 'ACTIVE',
   })
-
-  await checkExpenseAccess({
-    user,
-    propertyId,
-    permission:
-      PERMISSIONS.ADD_EXPENSES,
-  })
-
-  assertExpenseDateNotAhead(expenseDate)
-
-  const expense =
-    await Expense.create({
-      organization:
-        user.organization,
-
-      property:
-        propertyId,
-
-      category,
-
-      amount,
-
-      paymentMethod,
-
-      expenseDate,
-
-      description:
-        description || null,
-
-      receiptUrl:
-        receiptUrl || null,
-
-      paidTo:
-        paidTo || null,
-
-      otherType:
-        category === 'OTHER' ? otherType || null : null,
-
-      recordedBy:
-        user._id,
-
-      status: 'ACTIVE',
-    })
-
-  return expense
+  return showExpense(expense.toObject())
 }
 
 // --------------------------------------------------
-// GET EXPENSES
+// READ
 // --------------------------------------------------
 
-export const getExpenses = async ({
-  user,
-  propertyId,
-  category,
-  paymentMethod,
-  status,
-  startDate,
-  endDate,
-}) => {
-  if (!user.organization) {
-    throw createError(
-      'User is not associated with an organization.',
-      400
-    )
-  }
-
+export const getExpenses = async ({ user, propertyId, category, paymentMethod, status, startDate, endDate, payer }) => {
+  needOrganization(user)
   const filter = {
-    organization:
-      user.organization,
+    organization: user.organization,
+    ...(propertyId ? { property: propertyId } : {}),
+    ...(category ? { category } : {}),
+    ...(paymentMethod ? { paymentMethod } : {}),
+    ...(status ? { status } : {}),
+    ...payerFilter(payer),
   }
+  if (startDate || endDate) filter.expenseDate = { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) }
 
-  if (propertyId) {
-    filter.property =
-      propertyId
-  }
-
-  if (category) {
-    filter.category =
-      category
-  }
-
-  if (paymentMethod) {
-    filter.paymentMethod =
-      paymentMethod
-  }
-
-  if (status) {
-    filter.status =
-      status
-  }
-
-  if (startDate || endDate) {
-    filter.expenseDate = {}
-
-    if (startDate) {
-      filter.expenseDate.$gte =
-        startDate
+  if (user.role !== 'BUSINESS_OWNER') {
+    if (!['PROPERTY_MANAGER', 'STAFF'].includes(user.role)) throw createError('You are not authorized to view expenses.', 403)
+    const allowed = await accessiblePropertyIds(user, PERMISSIONS.VIEW_EXPENSES)
+    if (!allowed.length) {
+      if (user.role === 'PROPERTY_MANAGER') return []
+      throw createError('You are not authorized to view expenses.', 403)
     }
-
-    if (endDate) {
-      filter.expenseDate.$lte =
-        endDate
-    }
+    if (propertyId && !allowed.some((id) => String(id) === String(propertyId))) throw createError('You are not authorized to view expenses for this property.', 403)
+    filter.property = propertyId || { $in: allowed }
   }
 
-  // BUSINESS OWNER
-  if (
-    user.role === 'BUSINESS_OWNER'
-  ) {
-    return Expense.find(filter)
-      .populate(
-        'property',
-        'name type city state'
-      )
-      .populate(
-        'recordedBy',
-        'name email role'
-      )
-      .populate(
-        'voidedBy',
-        'name email role'
-      )
-      .populate(
-        'updatedBy',
-        'name role'
-      )
-      .sort({
-        expenseDate: -1,
-        createdAt: -1,
-      })
-  }
-
-  // PROPERTY MANAGER
-  if (
-    user.role === 'PROPERTY_MANAGER'
-  ) {
-    const assignments =
-      await PropertyManagerAssignment.find({
-        manager: user._id,
-        status: 'ACTIVE',
-      }).select('property permissions')
-
-    const allowedProperties =
-      assignments
-        .filter((assignment) =>
-          assignment.permissions.includes(
-            PERMISSIONS.VIEW_EXPENSES
-          )
-        )
-        .map(
-          (assignment) =>
-            assignment.property
-        )
-
-    if (
-      allowedProperties.length === 0
-    ) {
-      return []
-    }
-
-    if (
-      propertyId &&
-      !allowedProperties.some((id) => String(id) === String(propertyId))
-    ) {
-      throw createError(
-        'You are not authorized to view expenses for this property.',
-        403
-      )
-    }
-
-    filter.property = propertyId || {
-      $in: allowedProperties,
-    }
-
-    return Expense.find(filter)
-      .populate(
-        'property',
-        'name type city state'
-      )
-      .populate(
-        'recordedBy',
-        'name email role'
-      )
-      .populate(
-        'voidedBy',
-        'name email role'
-      )
-      .populate(
-        'updatedBy',
-        'name role'
-      )
-      .sort({
-        expenseDate: -1,
-        createdAt: -1,
-      })
-  }
-
-  // STAFF
-if (user.role === 'STAFF') {
-  const assignments =
-    await StaffAssignment.find({
-      staff: user._id,
-      status: 'ACTIVE',
-    }).select('property permissions')
-
-  const allowedProperties =
-    assignments
-      .filter((assignment) =>
-        assignment.permissions.includes(
-          PERMISSIONS.VIEW_EXPENSES
-        )
-      )
-      .map(
-        (assignment) =>
-          assignment.property
-      )
-
-  if (
-    allowedProperties.length === 0
-  ) {
-    throw createError(
-      'You are not authorized to view expenses.',
-      403
-    )
-  }
-
-  if (
-    propertyId &&
-    !allowedProperties.some((id) => String(id) === String(propertyId))
-  ) {
-    throw createError(
-      'You are not authorized to view expenses for this property.',
-      403
-    )
-  }
-
-  filter.property = propertyId || {
-    $in: allowedProperties,
-  }
-
-  return Expense.find(filter)
-    .populate(
-      'property',
-      'name type city state'
-    )
-    .populate(
-      'recordedBy',
-      'name email role'
-    )
-    .populate(
-      'voidedBy',
-      'name email role'
-    )
-    .populate(
-      'updatedBy',
-      'name role'
-    )
-    .sort({
-      expenseDate: -1,
-      createdAt: -1,
-    })
+  const expenses = await withPeople(Expense.find(filter).populate('property', 'name type city state').sort({ expenseDate: -1, createdAt: -1 }))
+  return expenses.map(showExpense)
 }
 
-  throw createError(
-    'You are not authorized to view expenses.',
-    403
+export const getExpenseById = async ({ user, expenseId }) => {
+  needOrganization(user)
+  const expense = await withPeople(
+    Expense.findOne({ _id: expenseId, organization: user.organization }).populate('property', 'name type address city state pincode status')
   )
+  if (!expense) throw createError('Expense not found.', 404)
+  await checkExpenseAccess({ user, propertyId: expense.property._id, permission: PERMISSIONS.VIEW_EXPENSES })
+  return showExpense(expense)
 }
 
 // --------------------------------------------------
-// GET EXPENSE BY ID
+// UPDATE: every change is kept with what it was, what it is now, who and when
 // --------------------------------------------------
 
-export const getExpenseById = async ({
-  user,
-  expenseId,
-}) => {
-  if (!user.organization) {
-    throw createError(
-      'User is not associated with an organization.',
-      400
-    )
+const FIELDS = ['category', 'amount', 'paymentMethod', 'expenseDate', 'description', 'receiptUrl', 'paidTo', 'otherType', 'transactionNumber']
+
+// The payer after an edit. Undefined means it stays as it is, so an old "Not written" is never guessed.
+const nextPayer = async (expense, { paymentMethod, spentBy }) => {
+  const method = paymentMethod ?? expense.paymentMethod
+  const now = payerKey(expense.paidBy)
+  const moved = method !== expense.paymentMethod
+  const choose = (person) => payerFor({ organization: expense.organization, propertyId: expense.property, method, spentBy: person })
+
+  if (isOnline(method)) {
+    // An old entry gets the set name only when someone asks for it.
+    return now !== 'online' && (moved || spentBy === 'online') ? choose() : undefined
   }
-
-  const expense =
-    await Expense.findOne({
-      _id: expenseId,
-      organization:
-        user.organization,
-    })
-      .populate(
-        'property',
-        'name type address city state pincode status'
-      )
-      .populate(
-        'recordedBy',
-        'name email role'
-      )
-      .populate(
-        'voidedBy',
-        'name email role'
-      )
-      .populate(
-        'updatedBy',
-        'name role'
-      )
-
-  if (!expense) {
-    throw createError(
-      'Expense not found.',
-      404
-    )
-  }
-
-  await checkExpenseAccess({
-    user,
-    propertyId:
-      expense.property._id,
-    permission:
-      PERMISSIONS.VIEW_EXPENSES,
-  })
-
-  return expense
+  if (spentBy === now) return undefined
+  if (spentBy && spentBy !== 'online') return choose(spentBy)
+  // Nobody was chosen: cash is refused when it needs a new name.
+  if (now === 'online' || (now !== 'none' && spentBy === null) || (now === 'none' && moved && method === 'CASH')) return choose()
+  return undefined
 }
 
-// --------------------------------------------------
-// UPDATE EXPENSE
-// --------------------------------------------------
-
-export const updateExpense = async ({
-  user,
-  expenseId,
-  expenseData,
-}) => {
-  if (!user.organization) {
-    throw createError(
-      'User is not associated with an organization.',
-      400
-    )
-  }
-
-  const expense =
-    await Expense.findOne({
-      _id: expenseId,
-      organization:
-        user.organization,
-    })
-
-  if (!expense) {
-    throw createError(
-      'Expense not found.',
-      404
-    )
-  }
-
-  if (
-    expense.status === 'VOIDED'
-  ) {
-    throw createError(
-      'A voided expense cannot be updated.',
-      409
-    )
-  }
-
-  await checkExpenseAccess({
-    user,
-    propertyId:
-      expense.property,
-    permission:
-      PERMISSIONS.EDIT_EXPENSES,
-  })
-
-  const allowedFields = [
-    'category',
-    'amount',
-    'paymentMethod',
-    'expenseDate',
-    'description',
-    'receiptUrl',
-    'paidTo',
-    'otherType',
-  ]
-
+export const updateExpense = async ({ user, expenseId, expenseData }) => {
+  const expense = await findExpense(user, expenseId)
+  if (expense.status === 'VOIDED') throw createError('A cancelled expense cannot be changed.', 409)
+  await checkExpenseAccess({ user, propertyId: expense.property, permission: PERMISSIONS.EDIT_EXPENSES })
   assertExpenseDateNotAhead(expenseData.expenseDate)
 
   // "What type" belongs to Other only: it is needed then and cleared otherwise.
@@ -562,110 +169,104 @@ export const updateExpense = async ({
   const wanted = { ...expenseData }
   if (becomes !== 'OTHER') wanted.otherType = null
   else if (expenseData.otherType === undefined && expenseData.category !== undefined) wanted.otherType = given
+  // Cash has no transaction number.
+  if ((expenseData.paymentMethod ?? expense.paymentMethod) === 'CASH') wanted.transactionNumber = null
 
-  const changes = expenseChanges(expense, wanted, allowedFields)
-  if (!changes.length) return expense
+  const changes = expenseChanges(expense, wanted, FIELDS)
 
   // A salary or referral reward was worked out elsewhere, so its amount is not edited by hand.
   if (
     changes.some((change) => change.field === 'amount') &&
-    ((await Payroll.exists({ expense: expense._id })) ||
-      (await Enquiry.exists({ 'referral.history.expense': expense._id })))
+    ((await Payroll.exists({ expense: expense._id })) || (await Enquiry.exists({ 'referral.history.expense': expense._id })))
   ) {
-    throw createError(
-      'This amount comes from a salary or a referral reward and cannot be changed here.',
-      409
-    )
+    throw createError('This amount comes from a salary or a referral reward and cannot be changed here.', 409)
   }
 
-  for (const { field, to } of changes) {
-    expense[field] = to
+  const payer = await nextPayer(expense, expenseData)
+  for (const { field, to } of changes) expense[field] = to
+  if (payer !== undefined && (payerKey(payer) !== payerKey(expense.paidBy) || payer?.name !== expense.paidBy?.name)) {
+    changes.push({ field: 'paidBy', from: expense.paidBy?.name || null, to: payer?.name || null })
+    expense.paidBy = payer
   }
+  if (!changes.length) return showExpense(expense.toObject())
 
-  expense.updatedBy = user._id
-  expense.history.push({
-    by: user._id,
-    byName: user.name,
-    byRole: user.role,
-    changes,
-  })
-
+  remember(expense, user, changes)
   await expense.save()
-
-  return expense
+  return showExpense(expense.toObject())
 }
 
 // --------------------------------------------------
-// VOID EXPENSE
+// CANCEL (kept with the reason, never erased)
 // --------------------------------------------------
 
-export const voidExpense = async ({
-  user,
-  expenseId,
-  reason,
-}) => {
-  if (!user.organization) {
-    throw createError(
-      'User is not associated with an organization.',
-      400
-    )
-  }
-
-  const expense =
-    await Expense.findOne({
-      _id: expenseId,
-      organization:
-        user.organization,
-    })
-
-  if (!expense) {
-    throw createError(
-      'Expense not found.',
-      404
-    )
-  }
-
-  if (
-    expense.status === 'VOIDED'
-  ) {
-    throw createError(
-      'Expense is already voided.',
-      409
-    )
-  }
-
-  await checkExpenseAccess({
-    user,
-    propertyId:
-      expense.property,
-    permission:
-      PERMISSIONS.REMOVE_EXPENSES,
-  })
-
-  expense.status =
-    'VOIDED'
-
-  expense.voidedBy =
-    user._id
-
-  expense.voidedAt =
-    new Date()
-
-  expense.voidReason =
-    reason
-
+export const voidExpense = async ({ user, expenseId, reason }) => {
+  const expense = await findExpense(user, expenseId)
+  if (expense.status === 'VOIDED') throw createError('This expense is already cancelled.', 409)
+  await checkExpenseAccess({ user, propertyId: expense.property, permission: PERMISSIONS.REMOVE_EXPENSES })
+  Object.assign(expense, { status: 'VOIDED', voidedBy: user._id, voidedAt: new Date(), voidReason: reason })
   await expense.save()
-
-  return expense
+  return showExpense(expense.toObject())
 }
 
 // --------------------------------------------------
-// DELETE EXPENSE
+// BILLS: private photos or PDFs
 // --------------------------------------------------
-//
-// Intentionally disabled for now.
-//
-// Financial records should be voided instead of
-// permanently deleted.
-//
-// --------------------------------------------------
+
+// Whoever may change expenses, or the person who added this one.
+const checkBillAccess = async (user, expense) => {
+  const own = String(expense.recordedBy) === String(user._id)
+  await checkExpenseAccess({ user, propertyId: expense.property, permission: own ? PERMISSIONS.ADD_EXPENSES : PERMISSIONS.EDIT_EXPENSES })
+  if (expense.status === 'VOIDED') throw createError('A cancelled expense cannot be changed.', 409)
+}
+
+const isBill = (file) => (file.mimetype === 'application/pdf' ? file.buffer.toString('latin1', 0, 5) === '%PDF-' : isPhoto(file.buffer, file.mimetype))
+
+export const addBill = async ({ user, expenseId, file }) => {
+  const expense = await findExpense(user, expenseId)
+  await checkBillAccess(user, expense)
+  if (!file) throw createError('Choose a photo or PDF of the bill.', 400)
+  if (!isBill(file)) throw createError('Upload a JPG, PNG or WEBP photo, or a PDF.', 400)
+  if (currentBills(expense).length >= MAX_BILLS) throw createError(`An expense can have ${MAX_BILLS} bills. Take one off first.`, 409)
+
+  const saved = { ...(await saveKycFile({ organization: user.organization, tenantId: `expense-${expense._id}`, buffer: file.buffer, mimeType: file.mimetype })), mimeType: file.mimetype }
+  const updated = await Expense.findOneAndUpdate(
+    { _id: expense._id, status: 'ACTIVE' },
+    {
+      $push: {
+        bills: { file: saved, mimeType: file.mimetype, addedByName: user.name || null, addedAt: new Date() },
+        history: { at: new Date(), by: user._id, byName: user.name, byRole: user.role, changes: [{ field: 'bill', from: null, to: 'added' }] },
+      },
+      $set: { updatedBy: user._id },
+    },
+    { returnDocument: 'after' }
+  ).lean()
+  if (!updated) {
+    await deleteKycFile(saved)
+    throw createError('This expense has just been cancelled.', 409)
+  }
+  return showExpense(updated)
+}
+
+export const removeBill = async ({ user, expenseId, billId }) => {
+  const expense = await findExpense(user, expenseId)
+  await checkBillAccess(user, expense)
+  const updated = await Expense.findOneAndUpdate(
+    { _id: expense._id, bills: { $elemMatch: { _id: billId, removedAt: null } } },
+    {
+      $set: { 'bills.$.removedAt': new Date(), updatedBy: user._id },
+      $push: { history: { at: new Date(), by: user._id, byName: user.name, byRole: user.role, changes: [{ field: 'bill', from: 'added', to: null }] } },
+    },
+    { returnDocument: 'after' }
+  ).lean()
+  if (!updated) throw createError('Bill not found.', 404)
+  return showExpense(updated)
+}
+
+export const findBill = async ({ user, expenseId, billId }) => {
+  const expense = await findExpense(user, expenseId, '+bills.file')
+  const own = String(expense.recordedBy) === String(user._id)
+  await checkExpenseAccess({ user, propertyId: expense.property, permission: own ? null : PERMISSIONS.VIEW_EXPENSES })
+  const bill = expense.bills.id(billId)
+  if (!bill || bill.removedAt) throw createError('Bill not found.', 404)
+  return bill.file.toObject()
+}

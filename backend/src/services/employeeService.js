@@ -7,6 +7,7 @@ import Expense from '../models/Expense.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { calculatePayroll } from './payrollCalculator.js'
+import { payerFor } from './expensePayerService.js'
 import { recordChange } from './changeLogService.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { previousMonth } from '../modules/reports/reportRules.js'
@@ -232,7 +233,7 @@ export const createAdjustment = async ({ user, data }) => {
   if (!employee) throw fail('Employee not found.', 404)
   await assertAccess(user, employee.property, 'payroll')
   notAfterToday(data.date)
-  const { employeeId, method, givenBy, ...rest } = data
+  const { employeeId, method, givenBy, spentBy, ...rest } = data
   const month = data.month || data.date.slice(0, 7)
 
   // A paid month is closed: a bonus or deduction goes into a later month.
@@ -240,9 +241,11 @@ export const createAdjustment = async ({ user, data }) => {
     throw fail(`${employee.name}'s ${monthWords(month)} salary is already paid. Put this in a later month.`, 409)
   }
 
+  const paidBy = data.type === 'ADVANCE' ? await payerFor({ organization: user.organization, propertyId: employee.property, method, spentBy }) : null
+
   const adjustment = new PayrollAdjustment({
     ...rest, organization: user.organization, property: employee.property, employee: employee._id, month, createdBy: user._id,
-    ...(data.type === 'ADVANCE' ? { method, givenBy: givenBy || user.name || null } : {}),
+    ...(data.type === 'ADVANCE' ? { method, givenBy: givenBy || paidBy?.name || user.name || null } : {}),
   })
 
   // An advance leaves the cash the day it is given. The salary later takes it back and pays only the rest,
@@ -251,7 +254,7 @@ export const createAdjustment = async ({ user, data }) => {
     const expense = await Expense.create({
       organization: user.organization, property: employee.property, category: 'SALARY', amount: data.amount,
       paymentMethod: method, expenseDate: new Date(`${data.date}T00:00:00+05:30`),
-      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`.slice(0, 500), paidTo: employee.name, recordedBy: user._id,
+      description: `Advance - ${employee.name}${data.reason ? ` - ${data.reason}` : ''}`.slice(0, 500), paidTo: employee.name, paidBy, recordedBy: user._id,
     })
     adjustment.expense = expense._id
   }
@@ -366,7 +369,7 @@ export const getPayroll = async ({ user, payrollId }) => {
 
 // Marks a salary as paid: settles advances / bonuses / deductions and records the money as a SALARY expense.
 // Advances were already counted as expenses when given, so only the rest is recorded now.
-export const payPayroll = async ({ user, payrollId, method, reference, paidOn }) => {
+export const payPayroll = async ({ user, payrollId, method, spentBy, reference, paidOn }) => {
   const payroll = await Payroll.findOne({ _id: payrollId, organization: user.organization }).populate('employee', 'name')
   if (!payroll) throw fail('Salary record not found.', 404)
   await assertAccess(user, payroll.property, 'payroll')
@@ -374,6 +377,7 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn })
   notAfterToday(paidOn)
 
   const date = paidOn || todayInIndia()
+  const paidBy = payroll.netPay > 0 ? await payerFor({ organization: user.organization, propertyId: payroll.property, method, spentBy }) : null
 
   // Take back advances, oldest first, up to the amount shown on the slip.
   let toRecover = payroll.advanceRecovered
@@ -395,7 +399,8 @@ export const payPayroll = async ({ user, payrollId, method, reference, paidOn })
     ? await Expense.create({
         organization: payroll.organization, property: payroll.property, category: 'SALARY', amount: Math.round(payroll.netPay),
         paymentMethod: method === 'OTHER' ? 'OTHER' : method, expenseDate: new Date(`${date}T00:00:00+05:30`),
-        description: `Salary - ${payroll.employee.name} - ${payroll.month}`, paidTo: payroll.employee.name, recordedBy: user._id,
+        description: `Salary - ${payroll.employee.name} - ${payroll.month}`, paidTo: payroll.employee.name, paidBy,
+        transactionNumber: method === 'CASH' ? null : reference?.slice(0, 60) || null, recordedBy: user._id,
       })
     : null
 

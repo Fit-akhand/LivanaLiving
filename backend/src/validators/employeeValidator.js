@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { payerIdSchema } from './expenseValidator.js'
 import { ATTENDANCE_STATUSES } from '../models/Attendance.js'
 
 const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD')
@@ -56,6 +57,7 @@ export const createAdjustmentSchema = z.object({
   month: monthText.optional(),
   // ADVANCE only: how the money was given, and by whom.
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']).optional(),
+  spentBy: payerIdSchema,
   givenBy: z.string().trim().max(100).optional().nullable(),
 }).strict().refine((body) => body.type !== 'ADVANCE' || body.method, { message: 'Say how the advance was given.', path: ['method'] })
 
@@ -66,6 +68,7 @@ export const payrollListQuerySchema = z.object({ month: monthText, propertyId: i
 
 export const payPayrollSchema = z.object({
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']),
+  spentBy: payerIdSchema,
   reference: z.string().trim().max(100).optional().nullable(),
   paidOn: dateText.optional(),
 }).strict()

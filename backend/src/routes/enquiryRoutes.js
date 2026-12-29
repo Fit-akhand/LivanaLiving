@@ -6,6 +6,7 @@ import { validate, validateParams, validateQuery } from '../middlewares/validate
 import { handle, idParam, objectId, optionalDate, phoneField } from '../utils/http.js'
 import { addVisit, createEnquiry, getEnquiry, listEnquiries, updateEnquiry, deleteEnquiry, updateVisit } from '../services/enquiryService.js'
 import { ENQUIRY_SOURCES, ENQUIRY_STATUSES, VISIT_OUTCOMES } from '../models/Enquiry.js'
+import { payerIdSchema } from '../validators/expenseValidator.js'
 import { applyToRent, listReferrals, payReward } from '../services/referralService.js'
 
 const router = express.Router()
@@ -57,8 +58,8 @@ router.post('/:id/referral/apply', validateParams(idParam()), handle(
   { message: 'Reward taken off the rent.' }
 ))
 
-router.post('/:id/referral/pay', validateParams(idParam()), validate(z.object({ method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']) }).strict()), handle(
-  (req) => payReward({ user: req.user, enquiryId: req.params.id, method: req.body.method }),
+router.post('/:id/referral/pay', validateParams(idParam()), validate(z.object({ method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']), spentBy: payerIdSchema }).strict()), handle(
+  (req) => payReward({ user: req.user, enquiryId: req.params.id, ...req.body }),
   { message: 'Reward marked as paid.' }
 ))
 

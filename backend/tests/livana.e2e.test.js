@@ -699,7 +699,8 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
   it('records who added and changed an expense and where the money went', async () => {
     const StaffAssignment = (await import('../src/models/StaffAssignment.js')).default
     await StaffAssignment.updateOne({ property: ids.property }, { $addToSet: { permissions: { $each: ['VIEW_EXPENSES', 'ADD_EXPENSES', 'EDIT_EXPENSES'] } } })
-    const spend = (as, extra) => ok(as, 'POST', '/expenses', { propertyId: ids.property, category: 'MAINTENANCE', amount: 700, paymentMethod: 'CASH', expenseDate: ids.today, ...extra })
+    const spentBy = (await ok('owner', 'GET', `/expenses/payers?propertyId=${ids.property}`)).people[0].id
+    const spend = (as, extra) => ok(as, 'POST', '/expenses', { propertyId: ids.property, category: 'MAINTENANCE', amount: 700, paymentMethod: 'CASH', spentBy, expenseDate: ids.today, ...extra })
     const one = (await spend('staff', { paidTo: 'Sharma Electricals', description: 'Fan repair' })).expense
     await spend('manager', { category: 'FOOD', amount: 300, paidTo: ' sharma  electricals ' })
     await spend('manager', { category: 'WATER', amount: 200 })
@@ -1009,7 +1010,8 @@ describe('Livana Living: setup, prices and payments', { skip: !uri && 'set E2E_M
   })
 
   it('has the new expense kinds, and asks what type when it is Other', async () => {
-    const make = (extra) => call('manager', 'POST', '/expenses', { propertyId: ids.property, category: 'GAS', amount: 800, paymentMethod: 'CASH', expenseDate: ids.today, ...extra })
+    const spentBy = (await ok('manager', 'GET', `/expenses/payers?propertyId=${ids.property}`)).people[0].id
+    const make = (extra) => call('manager', 'POST', '/expenses', { propertyId: ids.property, category: 'GAS', amount: 800, paymentMethod: 'CASH', spentBy, expenseDate: ids.today, ...extra })
     for (const category of ['ELECTRICITY', 'WIFI', 'VEGETABLES', 'MILK', 'GAS', 'GROCERY', 'MAINTENANCE', 'SALARY', 'CLEANING']) assert.equal((await make({ category })).status, 201, category)
     // Older records and the old names still work.
     for (const category of ['INTERNET', 'WATER', 'FOOD', 'SUPPLIES', 'TAX', 'MARKETING']) assert.equal((await make({ category })).status, 201, category)

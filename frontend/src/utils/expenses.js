@@ -5,6 +5,9 @@ export const ALL_EXPENSE_CATEGORIES = [...EXPENSE_CATEGORIES, ...LEGACY_EXPENSE_
 export const MONEY_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'OTHER']
 export const ADVANCE_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER']
 
+export const isOnline = (method) => ['UPI', 'BANK_TRANSFER', 'CARD'].includes(method)
+export const payerName = (expense) => expense?.paidBy?.name || 'Not written'
+
 export const words = (value) => {
   if (value === 'UPI') return 'UPI'
   if (value === 'WIFI') return 'Wi-Fi'

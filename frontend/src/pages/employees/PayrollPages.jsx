@@ -6,6 +6,8 @@ import { payrollApi } from '../../services/apis'
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
+import { SpentBy } from '../../components/money/SpentBy'
+import { isOnline } from '../../utils/expenses'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -30,7 +32,7 @@ export function PayrollPage() {
   const [search] = useSearchParams()
   const [month, setMonth] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(search.get('month') || '') ? search.get('month') : thisMonth())
   const [payTarget, setPayTarget] = useState(null)
-  const [pay, setPay] = useState({ method: 'BANK_TRANSFER', reference: '', paidOn: todayText() })
+  const [pay, setPay] = useState({ method: 'BANK_TRANSFER', spentBy: '', reference: '', paidOn: todayText() })
   const params = { month, ...(current ? { propertyId: current } : {}) }
   const query = useQuery({ queryKey: ['payroll', params], queryFn: () => payrollApi.list(params) })
   const rows = asArray(query.data?.payrolls)
@@ -45,7 +47,7 @@ export function PayrollPage() {
     onError: (e) => toast.error(e.message),
   })
   const markPaid = useMutation({
-    mutationFn: () => payrollApi.pay(payTarget._id, { method: pay.method, reference: pay.reference || null, paidOn: pay.paidOn }),
+    mutationFn: () => payrollApi.pay(payTarget._id, { method: pay.method, spentBy: isOnline(pay.method) ? null : pay.spentBy || null, reference: pay.reference || null, paidOn: pay.paidOn }),
     onSuccess: () => {
       toast.success('Salary marked as paid and added to expenses.')
       setPayTarget(null)
@@ -89,10 +91,10 @@ export function PayrollPage() {
           {
             key: 'actions', header: '',
             render: (p) => (
-              <div className="flex justify-end gap-3 text-sm">
+              <div className="flex items-center justify-end gap-3 text-sm">
                 <Link to={`/payroll/${p._id}`} className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Slip</Link>
                 {p.status === 'PAID' && p.employee?.phone ? <a href={whatsappLink(p)} target="_blank" rel="noreferrer" className="text-brand hover:underline" onClick={(e) => e.stopPropagation()}>WhatsApp</a> : null}
-                {p.status === 'DRAFT' ? <button type="button" className="font-semibold text-brand hover:underline" onClick={(e) => { e.stopPropagation(); setPayTarget(p) }}>Pay</button> : null}
+                {p.status === 'DRAFT' ? <button type="button" className="min-h-11 px-1 font-semibold text-brand hover:underline" onClick={(e) => { e.stopPropagation(); setPay({ ...pay, spentBy: '', reference: '' }); setPayTarget(p) }}>Pay</button> : null}
               </div>
             ),
           },
@@ -111,11 +113,12 @@ export function PayrollPage() {
               <option value="BANK_TRANSFER">Bank transfer</option><option value="UPI">UPI</option><option value="CASH">Cash</option><option value="OTHER">Other</option>
             </Select>
           </Field>
+          <SpentBy propertyId={payTarget?.property?._id || payTarget?.property} method={pay.method} value={pay.spentBy} onChange={(spentBy) => setPay({ ...pay, spentBy })} />
           <Field label="Reference (optional)"><Input value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></Field>
           <Field label="Paid on"><DateInput value={pay.paidOn} max={todayText()} onChange={(e) => setPay({ ...pay, paidOn: e.target.value })} /></Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setPayTarget(null)}>Cancel</Button>
-            <Button loading={markPaid.isPending} onClick={() => markPaid.mutate()}>Mark as paid</Button>
+            <Button loading={markPaid.isPending} disabled={pay.method === 'CASH' && !pay.spentBy && payTarget?.netPay > 0} onClick={() => markPaid.mutate()}>Mark as paid</Button>
           </div>
         </div>
       </Modal>

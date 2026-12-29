@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import { EXPENSE_CATEGORIES } from '../constants/expenseCategories.js'
+import proofSchema from './proofSchema.js'
 
 const expenseSchema = new mongoose.Schema(
   {
@@ -69,6 +70,41 @@ const expenseSchema = new mongoose.Schema(
       maxlength: 120,
       default: null,
     },
+
+    // Whose money it was. Online: the one name from Rent rules, as it was that day. Cash: the person who
+    // spent it. Null on older entries: shown as "Not written".
+    paidBy: {
+      type: new mongoose.Schema(
+        {
+          kind: { type: String, enum: ['ONLINE', 'OWNER', 'MANAGER', 'EMPLOYEE'], required: true },
+          user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+          employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+          name: { type: String, required: true, trim: true, maxlength: 100 },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+
+    // UPI, bank or card reference. Optional.
+    transactionNumber: {
+      type: String,
+      trim: true,
+      maxlength: 60,
+      default: null,
+    },
+
+    // Photos or PDFs of the bill. Private: only reachable through a signed-in route. A bill that is taken
+    // off stays here with who did it.
+    bills: [
+      {
+        file: { type: proofSchema, required: true, select: false },
+        mimeType: { type: String, default: null },
+        addedByName: { type: String, default: null },
+        addedAt: { type: Date, default: Date.now },
+        removedAt: { type: Date, default: null },
+      },
+    ],
 
     receiptUrl: {
       type: String,

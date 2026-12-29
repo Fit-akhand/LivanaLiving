@@ -60,6 +60,8 @@ export const getExpenses = async (
           req.query.startDate,
         endDate:
           req.query.endDate,
+        payer:
+          req.query.payer,
       })
 
     res.status(200).json({

@@ -6,6 +6,7 @@ import { AlertTriangle, BadgeCheck, BedDouble, CalendarClock, CheckCircle2, Cloc
 import { propertyApi, reportApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, TableSkeleton, Tabs } from '../../components/ui'
 import { Empty, Panel, Stat } from '../../components/dashboard/parts'
+import { ExpenseBreakdown } from '../../components/money/ExpenseBreakdown'
 import { shortINR } from '../../components/dashboard/charts'
 import { useAuthStore } from '../../store/authStore'
 import { usePropertyStore } from '../../store/propertyStore'
@@ -264,7 +265,8 @@ function Ranking({ rows, money = false, label = words }) {
   )
 }
 
-function Money({ data, month, previousMonth, running }) {
+function Money({ data, month, previousMonth, running, propertyId }) {
+  const [opened, setOpened] = useState(null)
   const chart = useChartColors()
   const dark = useThemeStore((s) => s.theme) === 'dark'
   const colors = { rent: dark ? '#6b8cf0' : '#4169e1', expenses: dark ? '#b36f12' : '#c2680c' }
@@ -281,9 +283,10 @@ function Money({ data, month, previousMonth, running }) {
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {hasRent ? <Stat icon={Wallet} tone="blue" label="Rent collected" value={formatINR(now.rent)} hint={vs('rent')} /> : null}
         {hasRent ? <Stat icon={ShieldCheck} tone="purple" label="Security received" value={formatINR(now.security)} hint="Held for residents, not income" /> : null}
-        {hasSpent ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={vs('expenses')} /> : null}
+        {hasSpent ? <Stat icon={IndianRupee} tone="orange" label="Spent" value={formatINR(now.expenses)} hint={vs('expenses')} onClick={() => setOpened({ title: `Spent in ${monthLabel(month)}`, params: { month, ...(propertyId ? { propertyId } : {}) } })} /> : null}
         {hasRent && hasSpent ? <Stat icon={CheckCircle2} tone={now.rent >= now.expenses ? 'green' : 'red'} label="Left" value={formatINR(now.rent - now.expenses)} hint="Rent collected minus spent" colorValue /> : null}
       </div>
+      <ExpenseBreakdown opened={opened} onClose={() => setOpened(null)} />
       {hasRent ? <p className="text-xs text-ink-600">Rent collected counts rent paid for this month’s bills, whenever it came in. Security received is money held for residents and is given back, so it is shown apart and not counted in “Left”.</p> : null}
       {data.advance ? (
         <Panel title="Advance rent">
@@ -435,7 +438,7 @@ export function ReportsPage() {
             {tab === 'rent' ? <Rent data={data.rent} month={data.month} onMonth={setMonth} running={data.running} /> : null}
             {tab === 'documents' ? <Documents data={data.documents} /> : null}
             {tab === 'agreements' ? <Agreements data={data.agreements} /> : null}
-            {tab === 'money' ? <Money data={data.money} month={data.month} previousMonth={data.previousMonth} running={data.running} /> : null}
+            {tab === 'money' ? <Money data={data.money} month={data.month} previousMonth={data.previousMonth} running={data.running} propertyId={propertyId} /> : null}
             {tab === 'beds' ? <Beds beds={data.beds} security={data.security} /> : null}
             {tab === 'work' ? <Work complaints={data.complaints} funnel={data.funnel} month={data.month} /> : null}
           </div>

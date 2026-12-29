@@ -353,11 +353,11 @@ export function PageHeader({
   )
 }
 
-export function StatCard({ label, value, hint }) {
-  return (
+export function StatCard({ label, value, hint, onClick }) {
+  const card = (
     <Card
       className={cx(
-        'group p-5',
+        'group h-full p-5',
         transition,
         'hover:-translate-y-px',
         'hover:shadow-[0_8px_24px_rgba(18,26,47,.075)]'
@@ -385,6 +385,9 @@ export function StatCard({ label, value, hint }) {
       ) : null}
     </Card>
   )
+  return onClick
+    ? <button type="button" onClick={onClick} className="pressable block w-full rounded-[var(--ll-radius)] text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30">{card}</button>
+    : card
 }
 
 export function EmptyState({

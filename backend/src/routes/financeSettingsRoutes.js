@@ -13,6 +13,7 @@ const updateSchema = z.object({
     graceDays: z.number().int().min(0).max(30).optional(),
     maxAmount: z.number().min(0).max(1000000).nullable().optional(),
   }).strict().optional(),
+  onlinePayerName: z.string().trim().max(80, 'The name cannot exceed 80 characters.').optional(),
   noticePeriodDays: z.number().int().min(0).max(120).optional(),
 }).strict()
 

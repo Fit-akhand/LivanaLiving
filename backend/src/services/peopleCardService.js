@@ -73,7 +73,8 @@ export const getManagerCards = async (owner) => {
   const month = between()
   const [verified, expenses, bookings, moveIns] = await Promise.all([
     Payment.find({ ...mine, verifiedBy: { $in: managerIds }, verifiedAt: month }).select('verifiedBy amount').lean(),
-    Expense.find({ ...mine, recordedBy: { $in: managerIds }, status: 'ACTIVE', expenseDate: month }).select('recordedBy amount').lean(),
+    // What they spent themselves, whoever entered it.
+    Expense.find({ ...mine, 'paidBy.user': { $in: managerIds }, status: 'ACTIVE', expenseDate: month }).select('paidBy amount').lean().then((rows) => rows.map((e) => ({ spender: e.paidBy.user, amount: e.amount }))),
     Booking.find({ ...mine, createdBy: { $in: managerIds }, createdAt: month }).select('createdBy').lean(),
     Booking.find({ ...mine, checkedInBy: { $in: managerIds }, status: 'COMPLETED', updatedAt: month }).select('checkedInBy').lean(),
   ])
@@ -91,7 +92,7 @@ export const getManagerCards = async (owner) => {
         thisMonth: {
           verified: total(verified, 'verifiedBy', key),
           verifiedCount: verified.filter((r) => id(r.verifiedBy) === key).length,
-          expenses: total(expenses, 'recordedBy', key),
+          expenses: total(expenses, 'spender', key),
           bookings: bookings.filter((r) => id(r.createdBy) === key).length,
           moveIns: moveIns.filter((r) => id(r.checkedInBy) === key).length,
         },

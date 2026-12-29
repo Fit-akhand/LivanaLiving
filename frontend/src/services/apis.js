@@ -189,6 +189,12 @@ export const expenseApi = {
   create: (body) => mutate('post', '/expenses', body, 'expense'),
   update: (id, body) => mutate('put', `/expenses/${id}`, body, 'expense'),
   void: (id, body) => mutate('post', `/expenses/${id}/void`, body, 'expense'),
+  breakdown: (params) => get('/expenses/breakdown', params),
+  payers: (params) => get('/expenses/payers', params),
+  payersUsed: (params) => get('/expenses/payers-used', params),
+  addBill: async (id, file) => (await sendFile(`/expenses/${id}/bills`, await compressImage(file))).expense,
+  removeBill: (id, billId) => mutate('delete', `/expenses/${id}/bills/${billId}`, undefined, 'expense'),
+  billUrl: (id, billId) => `${apiClient.defaults.baseURL}/expenses/${id}/bills/${billId}`,
 }
 
 // Rent paid early (owner and manager), and the resident's own view of it.

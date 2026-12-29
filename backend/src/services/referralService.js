@@ -8,6 +8,7 @@ import { normalizePhone } from '../messaging/phone.js'
 import { planCredit, referralState } from '../utils/referralRules.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { accessiblePropertyIds, checkPropertyAccess, createError, notifyTenantInApp } from './access.js'
+import { payerFor } from './expensePayerService.js'
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 const lastTen = (phone) => String(phone || '').replace(/\D/g, '').slice(-10)
@@ -164,17 +165,18 @@ export const applyToRent = async ({ user, enquiryId }) => {
 }
 
 // A referrer who is not getting rent off is paid directly; it is recorded as an expense.
-export const payReward = async ({ user, enquiryId, method }) => {
+export const payReward = async ({ user, enquiryId, method, spentBy }) => {
   const lead = await loadEarned(user, enquiryId)
   if (!(await mayGive(user, lead.property))) throw createError('Only the owner or a manager who verifies payments can give a reward.', 403)
   await checkPropertyAccess({ user, propertyId: lead.property, permission: PERMISSIONS.ADD_EXPENSES })
 
   const amount = lead.referral.reward - lead.referral.applied
+  const paidBy = await payerFor({ organization: user.organization, propertyId: lead.property, method, spentBy })
   await reserve(lead, amount)
   try {
     const expense = await Expense.create({
       organization: user.organization, property: lead.property, category: 'MARKETING', amount, paymentMethod: method,
-      expenseDate: new Date(todayInIndia()), description: `Referral reward to ${lead.referral.name} for ${lead.name}`.slice(0, 500), paidTo: String(lead.referral.name).slice(0, 120), recordedBy: user._id,
+      expenseDate: new Date(todayInIndia()), description: `Referral reward to ${lead.referral.name} for ${lead.name}`.slice(0, 500), paidTo: String(lead.referral.name).slice(0, 120), paidBy, recordedBy: user._id,
     })
     await remember(lead, { amount, kind: 'PAID_OUT', method, expense: expense._id, by: user._id, byName: user.name })
     return { applied: amount, remaining: 0 }
