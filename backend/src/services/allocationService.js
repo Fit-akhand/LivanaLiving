@@ -175,7 +175,7 @@ const createAllocationRecord = async ({
   if (bed.status !== 'AVAILABLE') {
     throw getError(
       `Bed is not available. Current status: ${bed.status}.`,
-      400
+      409
     )
   }
 
@@ -293,13 +293,20 @@ export const createAllocation = async ({
     )
   }
 
-  return createAllocationRecord({
-    organizationId: user.organization,
-    tenantId,
-    bedId,
-    startDate,
-    notes: notes || null,
-  })
+  // The checks and the stay are saved together, so two people cannot give out one bed.
+  const session = await mongoose.startSession()
+  try {
+    return await session.withTransaction(() => createAllocationRecord({
+      organizationId: user.organization,
+      tenantId,
+      bedId,
+      startDate,
+      notes: notes || null,
+      session,
+    }))
+  } finally {
+    await session.endSession()
+  }
 }
 
 export const getAllocations = async ({

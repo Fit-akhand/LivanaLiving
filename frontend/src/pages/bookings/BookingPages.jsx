@@ -22,6 +22,7 @@ import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { useSaveKey } from '../../utils/saveKey'
 import { todayIndia } from '../../utils/dates'
 import { DateInput } from '../../components/ui/DateInput'
 
@@ -478,7 +479,8 @@ function EditModal({ booking, onClose, onDone }) {
 
 function ReceiptModal({ booking, onClose, onDone }) {
   const [money, setMoney] = useState(() => ({ ...noMoney(), amount: booking.amount > booking.tokenPaid ? booking.amount - booking.tokenPaid : '' }))
-  const save = useMutation({ mutationFn: () => bookingApi.addReceipt(booking._id, moneyBody(money)), onSuccess: () => { toast.success('Payment recorded.'); onDone(); onClose() }, onError: fail })
+  const [saveKey] = useSaveKey()
+  const save = useMutation({ mutationFn: () => bookingApi.addReceipt(booking._id, moneyBody(money), saveKey), onSuccess: () => { toast.success('Payment recorded.'); onDone(); onClose() }, onError: fail })
   return (
     <Modal open wide title="Record token payment" onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Close</Button><Button type="submit" form="add-receipt" loading={save.isPending} disabled={!moneyBody(money)}>Record</Button></>}>
       <form id="add-receipt" onSubmit={(e) => { e.preventDefault(); save.mutate() }}><MoneyFields value={money} onChange={setMoney} required /></form>

@@ -11,12 +11,14 @@ import {
 } from '../controllers/rentController.js'
 
 import { protect } from '../middlewares/authMiddleware.js'
-import { handle, idParam } from '../utils/http.js'
+import { handle, idParam, objectId } from '../utils/http.js'
+import { oneDue, rentPage } from '../services/moneyLists.js'
 import { saveTenantRentPlan } from '../services/rentPlanEditService.js'
 
 import {
   validate,
   validateParams,
+  validateQuery,
 } from '../middlewares/validateMiddleware.js'
 
 import {
@@ -82,6 +84,18 @@ router.get(
   ),
   getTenantRentPaymentInfo
 )
+
+// The Rent page: 50 bills at a time, with search and totals over all of them.
+router.get('/dues/page', protect, validateQuery(z.object({
+  page: z.coerce.number().int().min(1).max(10000).optional(),
+  status: z.enum(['PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED']).optional(),
+  propertyId: objectId.optional(),
+  search: z.string().trim().max(60).optional(),
+}).strict()), handle((req) => rentPage({ user: req.user, ...req.validatedQuery })))
+
+router.get('/dues/:rentDueId', protect, validateParams(rentDueIdParamSchema), handle(
+  async (req) => ({ due: await oneDue({ user: req.user, dueId: req.params.rentDueId }) })
+))
 
 router.get(
   '/dues',

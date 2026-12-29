@@ -42,6 +42,8 @@ import { addPaymentProof, findPaymentProof } from '../services/paymentProofServi
 import { collectMany } from '../services/lumpPaymentService.js'
 import { utrSummary } from '../services/utrService.js'
 import { adjustDue, adjustFromSecurity } from '../services/dueAdjustmentService.js'
+import { paymentPage } from '../services/moneyLists.js'
+import { saveKeyOf } from '../services/saveOnce.js'
 import { correctPayment } from '../services/paymentCorrectionService.js'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
@@ -81,6 +83,15 @@ router.get('/collectable', protect, validateQuery(z.object({ propertyId: objectI
   async (req) => ({ dues: await listCollectable({ user: req.user, ...req.validatedQuery }) })
 ))
 
+// The Payments page: 50 at a time, with search and totals over all of them (declared before '/:paymentId').
+router.get('/page', protect, validateQuery(z.object({
+  page: z.coerce.number().int().min(1).max(10000).optional(),
+  status: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
+  method: z.enum(['CASH', 'UPI', 'ONLINE']).optional(),
+  propertyId: objectId.optional(),
+  search: z.string().trim().max(60).optional(),
+}).strict()), handle((req) => paymentPage({ user: req.user, ...req.validatedQuery })))
+
 // Transaction numbers already recorded, for bank matching (declared before '/:paymentId').
 router.get('/recorded-references', protect, handle((req) => listRecordedReferences({ user: req.user })))
 
@@ -96,7 +107,7 @@ router.post('/collect-many', protect, validate(z.object({
 }).strict()
   .refine((b) => b.method !== 'UPI' || b.transactionReference, { path: ['transactionReference'], message: 'Transaction reference is required for UPI payments' })
   .refine((b) => b.method !== 'CASH' || !b.transactionReference, { path: ['transactionReference'], message: 'Transaction reference is not allowed for cash payments' })
-), handle((req) => collectMany({ user: req.user, ...req.body }), { status: 201, message: 'Payments recorded.' }))
+), handle((req) => collectMany({ user: req.user, key: saveKeyOf(req), ...req.body }), { status: 201, message: 'Payments recorded.' }))
 
 // Everything recorded under one transaction number.
 router.get('/utr', protect, validateQuery(z.object({ reference: z.string().trim().min(1, 'Type the transaction number.').max(100) })), handle(
@@ -108,12 +119,12 @@ router.post('/dues/:dueId/adjust', protect, validateParams(z.object({ dueId: obj
   kind: z.enum(['DISCOUNT', 'ADJUSTMENT']),
   change: z.number({ message: 'Enter the amount.' }).min(-1000000).max(1000000).refine((n) => n !== 0, 'Enter the amount.'),
   note,
-}).strict()), handle((req) => adjustDue({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Rent changed.' }))
+}).strict()), handle((req) => adjustDue({ user: req.user, key: saveKeyOf(req), dueId: req.params.dueId, ...req.body }), { message: 'Rent changed.' }))
 
 router.post('/dues/:dueId/from-security', protect, validateParams(z.object({ dueId: objectId })), validate(z.object({
   amount: z.number({ message: 'Enter the amount.' }).positive('Enter the amount.').max(1000000),
   note,
-}).strict()), handle((req) => adjustFromSecurity({ user: req.user, dueId: req.params.dueId, ...req.body }), { message: 'Adjusted from the security.' }))
+}).strict()), handle((req) => adjustFromSecurity({ user: req.user, key: saveKeyOf(req), dueId: req.params.dueId, ...req.body }), { message: 'Adjusted from the security.' }))
 
 // --------------------------------------------------
 // TENANT PAYMENT INFORMATION

@@ -155,6 +155,10 @@ export function LoginPage() {
           First-time setup <span aria-hidden="true">→</span>
         </Link>
       </div>
+      <p className="mt-2 flex justify-center gap-6 text-sm text-ink-600">
+        <Link to="/privacy" className="inline-flex min-h-11 items-center hover:text-brand hover:underline">Privacy</Link>
+        <Link to="/terms" className="inline-flex min-h-11 items-center hover:text-brand hover:underline">Terms</Link>
+      </p>
 
       {demoEnabled ? <div className="mt-7 border-t border-line pt-6">
         <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">

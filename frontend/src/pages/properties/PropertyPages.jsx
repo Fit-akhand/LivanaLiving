@@ -1,3 +1,4 @@
+import { DeleteAccountCard } from '../../components/profile/DeleteAccountCard'
 import { SupportAccess } from '../../components/support/SupportAccess'
 import { ROLES } from '../../config/permissions'
 import { useEffect, useState } from 'react'
@@ -205,6 +206,7 @@ export function ProfilePage() {
           <Item label="Role" value={user?.role?.replaceAll('_', ' ')} />
         </dl>
       </Card>
+      {isResident ? <DeleteAccountCard /> : null}
     </div>
   )
 }

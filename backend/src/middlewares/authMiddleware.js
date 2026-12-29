@@ -93,6 +93,8 @@ export const protect = async (req, res, next) => {
 
     next()
   } catch (error) {
+    // Only a bad or old token means "sign in again". If the database does not answer, the person stays signed in.
+    if (!(error instanceof jwt.JsonWebTokenError)) return next(error)
     return res.status(401).json({
       success: false,
       message: 'Invalid or expired authentication.',

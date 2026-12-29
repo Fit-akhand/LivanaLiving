@@ -11,6 +11,7 @@ import {
   expirePendingBookings, getBooking, listBookings, updateBooking,
 } from '../services/bookingService.js'
 import { moveIn } from '../services/moveInService.js'
+import { saveKeyOf } from '../services/saveOnce.js'
 import { referralInput } from './enquiryRoutes.js'
 import { kycUpload } from '../middlewares/kycUpload.js'
 import { ID_TYPES } from '../models/Tenant.js'
@@ -97,7 +98,7 @@ router.patch('/:id', validateParams(idParam()), validate(z.object({
 handle((req) => updateBooking({ user: req.user, id: req.params.id, data: req.body }), { message: 'Booking updated.' }))
 
 router.post('/:id/receipts', validateParams(idParam()), validate(moneyReceived), handle(
-  (req) => addReceipt({ user: req.user, id: req.params.id, receipt: req.body }),
+  (req) => addReceipt({ user: req.user, key: saveKeyOf(req), id: req.params.id, receipt: req.body }),
   { status: 201, message: 'Payment recorded.' }
 ))
 

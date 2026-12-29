@@ -1,8 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
-import mongoose from 'mongoose'
-import { ensureDB } from './config/db.js'
+import { databaseAnswers, ensureDB } from './config/db.js'
 
 import authRoutes from './routes/authRoutes.js'
 import propertyRoutes from './routes/propertyRoutes.js'
@@ -38,6 +37,7 @@ import listingRoutes from './routes/listingRoutes.js'
 import pricingRoutes from './routes/pricingRoutes.js'
 import cspRoutes from './routes/cspRoutes.js'
 import changeLogRoutes from './routes/changeLogRoutes.js'
+import accountDeletionRoutes from './routes/accountDeletionRoutes.js'
 import reservationRoutes from './routes/reservationRoutes.js'
 import supportRoutes from './routes/supportRoutes.js'
 import enquiryRoutes from './routes/enquiryRoutes.js'
@@ -110,15 +110,15 @@ app.use(sanitizeBody)
 app.use(cookieParser())
 
 // --------------------------------------------------
-// HEALTH (responds even while DB is warming up)
+// HEALTH (asks the database, and fails when it does not answer in 5 seconds)
 // --------------------------------------------------
 
-app.get('/api/health', (_req, res) => {
-  const ready = mongoose.connection.readyState === 1
-  res.status(200).json({
-    success: true,
-    message: 'Livana Living API is running',
-    database: ready ? 'connected' : 'connecting',
+app.get('/api/health', async (_req, res) => {
+  const ready = await databaseAnswers()
+  res.status(ready ? 200 : 503).json({
+    success: ready,
+    message: ready ? 'Livana Living API is running' : 'The database is not answering.',
+    database: ready ? 'connected' : 'not answering',
   })
 })
 
@@ -272,6 +272,7 @@ app.use('/api/pricing', pricingRoutes)
 app.use('/api/reservations', reservationRoutes)
 app.use('/api/support', supportRoutes)
 app.use('/api/change-log', changeLogRoutes)
+app.use('/api/account-deletions', accountDeletionRoutes)
 app.use('/api/changes', changeLogRoutes)
 app.use('/api/enquiries', enquiryRoutes)
 app.use('/api/public', publicRoutes)

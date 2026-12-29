@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import mongoose from 'mongoose'
 import GatewayOrder from '../models/GatewayOrder.js'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
@@ -80,29 +81,41 @@ export const createGatewayOrder = async ({ user, rentDueId }) => {
 
 // Records a captured gateway payment exactly once, however many times it is reported (browser + webhook).
 export const recordGatewayPayment = async ({ orderId, paymentId }) => {
-  const order = await GatewayOrder.findOneAndUpdate({ orderId, status: 'CREATED' }, { $set: { status: 'PAID', paymentId } }, { new: true })
-  if (!order) return GatewayOrder.findOne({ orderId }).populate('payment') // unknown order, or already recorded
+  const session = await mongoose.startSession()
+  let saved = null
+  try {
+    // The order, the payment and the bill change together. If anything fails nothing is kept, so the next
+    // call for the same order (the browser or the provider) can still record it.
+    await session.withTransaction(async () => {
+      saved = null
+      const order = await GatewayOrder.findOneAndUpdate({ orderId, status: 'CREATED' }, { $set: { status: 'PAID', paymentId } }, { returnDocument: 'after', session })
+      if (!order) return
+      const due = await RentDue.findById(order.rentDue).session(session)
+      const tenant = await Tenant.findById(order.tenant).session(session)
+      const org = await Organization.findById(order.organization).select('owner').session(session).lean()
+      const actor = tenant?.user || org?.owner
 
-  const [due, tenant, org] = await Promise.all([
-    RentDue.findById(order.rentDue), Tenant.findById(order.tenant), Organization.findById(order.organization).select('owner').lean(),
-  ])
-  const actor = tenant?.user || org?.owner
+      const [payment] = await Payment.create([{
+        organization: order.organization, property: order.property, tenant: order.tenant, rentDue: order.rentDue,
+        amount: order.amount, method: 'ONLINE', status: 'VERIFIED', paymentDate: new Date(), transactionReference: paymentId,
+        notes: 'Paid online (Razorpay)', recordedBy: actor, verifiedBy: actor, verifiedAt: new Date(),
+        receiptNumber: await nextReceiptNumber(order.organization, session),
+      }], { session })
 
-  const payment = await Payment.create({
-    organization: order.organization, property: order.property, tenant: order.tenant, rentDue: order.rentDue,
-    amount: order.amount, method: 'ONLINE', status: 'VERIFIED', paymentDate: new Date(), transactionReference: paymentId,
-    notes: 'Paid online (Razorpay)', recordedBy: actor, verifiedBy: actor, verifiedAt: new Date(),
-    receiptNumber: await nextReceiptNumber(order.organization),
-  })
+      due.paidAmount = Math.min(due.amount, due.paidAmount + order.amount)
+      due.status = due.paidAmount >= due.amount ? 'PAID' : 'PARTIAL'
+      await due.save({ session })
 
-  due.paidAmount = Math.min(due.amount, due.paidAmount + order.amount)
-  due.status = due.paidAmount >= due.amount ? 'PAID' : 'PARTIAL'
-  await due.save()
-
-  order.payment = payment._id
-  await order.save()
-  await notifyPaymentOutcome(payment, 'VERIFIED')
-  return order
+      order.payment = payment._id
+      await order.save({ session })
+      saved = { order, payment }
+    })
+  } finally {
+    await session.endSession()
+  }
+  if (!saved) return GatewayOrder.findOne({ orderId }).populate('payment') // unknown order, or already recorded
+  await notifyPaymentOutcome(saved.payment, 'VERIFIED')
+  return saved.order
 }
 
 // Called by the browser after Checkout succeeds.

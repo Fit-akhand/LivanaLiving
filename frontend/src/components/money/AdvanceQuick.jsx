@@ -7,15 +7,17 @@ import { MonthSelect, refreshMoney } from './AdvanceForm'
 import { toast } from '../../store/toastStore'
 import { formatINR } from '../../utils/format'
 import { thisMonth, todayIndia } from '../../utils/dates'
+import { useSaveKey } from '../../utils/saveKey'
 import { words } from '../../utils/expenses'
 
 export function AdvanceQuick({ tenantId, name, defaultMonth = thisMonth(), onBack, onDone }) {
   const qc = useQueryClient()
   const [form, setForm] = useState({ amount: '', method: 'CASH', forMonth: defaultMonth, reference: '' })
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const [saveKey, renewKey] = useSaveKey()
   const save = useMutation({
-    mutationFn: () => advanceApi.take({ tenantId, amount: Number(form.amount), method: form.method, forMonth: form.forMonth, receivedOn: todayIndia(), ...(form.reference.trim() ? { reference: form.reference.trim() } : {}) }),
-    onSuccess: (result) => { toast.success(`${formatINR(result.advance.amount)} advance taken from ${name}. Receipt ${result.advance.receiptNumber}.`); refreshMoney(qc); onDone() },
+    mutationFn: () => advanceApi.take({ tenantId, amount: Number(form.amount), method: form.method, forMonth: form.forMonth, receivedOn: todayIndia(), ...(form.reference.trim() ? { reference: form.reference.trim() } : {}) }, saveKey),
+    onSuccess: (result) => { renewKey(); toast.success(`${formatINR(result.advance.amount)} advance taken from ${name}. Receipt ${result.advance.receiptNumber}.`); refreshMoney(qc); onDone() },
     onError: (e) => toast.error(e.errors?.[0]?.message || e.message),
   })
   const submit = (e) => {

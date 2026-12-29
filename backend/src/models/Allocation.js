@@ -86,6 +86,17 @@ allocationSchema.index({
   status: 1,
 })
 
+// One bed has one active stay, and one resident has one active stay.
+allocationSchema.index(
+  { bed: 1 },
+  { unique: true, name: 'one_active_stay_per_bed', partialFilterExpression: { status: 'ACTIVE' } }
+)
+
+allocationSchema.index(
+  { tenant: 1 },
+  { unique: true, name: 'one_active_stay_per_resident', partialFilterExpression: { status: 'ACTIVE' } }
+)
+
 const Allocation = mongoose.model(
   'Allocation',
   allocationSchema

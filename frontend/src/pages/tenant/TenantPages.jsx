@@ -10,6 +10,7 @@ import { DataTable } from '../../components/tables/DataTable'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
 import { MoveOutCard } from './MoveOutCard'
+import { useSaveKey } from '../../utils/saveKey'
 import { asArray } from '../../utils/collections'
 import { MyAdvance } from '../../components/money/MyAdvance'
 import { ExtendCard } from '../../components/docs/ExtendCard'
@@ -119,14 +120,16 @@ export function TenantPaymentsPage() {
     qc.invalidateQueries({ queryKey: ['tenant-dashboard'] })
   }
 
+  const [saveKey, renewKey] = useSaveKey()
   const submit = useMutation({
     mutationFn: async () => {
-      const payment = await paymentApi.tenantCreate({ rentDueId: form.rentDueId, amount: remaining, method: paidBy, transactionReference: form.transactionReference, paymentDate: toInputDate(new Date()) })
+      const payment = await paymentApi.tenantCreate({ rentDueId: form.rentDueId, amount: remaining, method: paidBy, transactionReference: form.transactionReference, paymentDate: toInputDate(new Date()) }, saveKey)
       // The payment is saved first: a photo that fails to upload never loses it.
       const photoFailed = photo ? await paymentApi.addProof(payment._id, photo).then(() => false, () => true) : false
       return { photoFailed }
     },
     onSuccess: ({ photoFailed }) => {
+      renewKey()
       toast.success('Payment submitted. It will show as paid once the owner verifies it.')
       if (photoFailed) toast.error('The photo could not be uploaded. You can add it from the list below.')
       setForm({ ...form, transactionReference: '' }); setPhoto(null); setRound((n) => n + 1); refresh()

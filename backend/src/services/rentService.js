@@ -1,3 +1,4 @@
+import { SEES_DUES } from './moneyLists.js'
 import { bankDetailsOf, qrOf } from '../utils/bankRules.js'
 import RentPlan from '../models/RentPlan.js'
 import RentDue from '../models/RentDue.js'
@@ -321,6 +322,13 @@ export const getRentDues = async ({
     filter.status = status
   }
 
+  // A resident's request reads only their own bills.
+  if (user.role === 'TENANT') {
+    const own = await Tenant.findOne({ user: user._id, organization: user.organization }).select('_id')
+    if (!own) return []
+    filter.tenant = own._id
+  }
+
   let dues =
     await RentDue.find(filter)
       .populate(
@@ -339,13 +347,7 @@ export const getRentDues = async ({
         dueDate: -1,
       })
 
-  // A tenant only ever sees their own rent.
-  if (user.role === 'TENANT') {
-    const own = await Tenant.findOne({ user: user._id, organization: user.organization }).select('_id')
-    return dues.filter((due) => String(due.tenant?._id) === String(own?._id))
-  }
-
-  if (user.role === 'BUSINESS_OWNER') {
+  if (user.role === 'BUSINESS_OWNER' || user.role === 'TENANT') {
   return dues
 }
 
@@ -394,12 +396,15 @@ if (user.role !== 'PROPERTY_MANAGER') {
     await PropertyManagerAssignment.find({
       manager: user._id,
       status: 'ACTIVE',
+      permissions: { $in: SEES_DUES },
     }).select('property')
 
   const propertyIds = assignments.map(
     (assignment) =>
       assignment.property.toString()
   )
+
+  if (!propertyIds.length) throw createError('You do not have permission to see rent.', 403)
 
   dues = dues.filter((due) =>
     propertyIds.includes(

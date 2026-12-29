@@ -19,21 +19,25 @@ import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
+import { LoadMore, Totals } from '../../components/tables/LoadMore'
+import { usePages } from '../../utils/usePages'
+import { monthLabel } from '../../utils/dates'
+import { useLater } from '../../utils/useLater'
+import { useSaveKey } from '../../utils/saveKey'
 import { DateInput } from '../../components/ui/DateInput'
 
 export function RentPage() {
   const user = useAuthStore((s) => s.user)
   const [status, setStatus] = useState('')
-  const dues = useQuery({
-    queryKey: ['rent-dues', status],
-    queryFn: () => rentApi.dues(status ? { status } : {}),
-  })
+  const [text, setText] = useState('')
+  const search = useLater(text.trim())
   const plans = useQuery({ queryKey: ['rent-plans'], queryFn: () => rentApi.plans() })
   const qc = useQueryClient()
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
   const inProperty = (row) =>
     !currentPropertyId || (row.property?._id || row.property) === currentPropertyId
-  const visibleDues = asArray(dues.data).filter(inProperty)
+  const { query: dues, rows, total, totals } = usePages(['rent-dues', 'page', { status, search, currentPropertyId }], (page) =>
+    rentApi.duesPage({ page, ...(status ? { status } : {}), ...(search ? { search } : {}), ...(currentPropertyId ? { propertyId: currentPropertyId } : {}) }))
   const visiblePlans = asArray(plans.data).filter(inProperty)
   const [genOpen, setGenOpen] = useState(false)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
@@ -105,24 +109,31 @@ export function RentPage() {
         value={status}
         onChange={setStatus}
       />
+      <div className="mb-4 max-w-sm"><Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name or mobile number" aria-label="Find a resident" maxLength={60} /></div>
+      {total ? <Totals items={[['Rent', formatINR(totals.amount)], ['Paid', formatINR(totals.paid)], ['Left to pay', formatINR(totals.left)]]} /> : null}
       <DataTable
         loading={dues.isLoading}
-        error={dues.error}
-        rows={visibleDues}
+        error={rows.length ? null : dues.error}
+        onRetry={dues.refetch}
+        rows={rows}
         rowTo={(d) => `/rent/${d._id}`}
-        emptyTitle="No rent dues"
-        emptyDescription="Create rent plans for your tenants, then use Generate monthly dues."
+        emptyTitle={search || status ? 'Nothing found' : 'No rent dues'}
+        emptyDescription={search || status ? 'No bill matches. Try another name or filter.' : 'Create rent plans for your tenants, then use Generate monthly dues.'}
         columns={[
           { key: 'tenant', header: 'Tenant', render: (d) => nameOf(d.tenant) },
-          { key: 'billingMonth', header: 'Month' },
+          { key: 'billingMonth', header: 'Month', render: (d) => monthLabel(d.billingMonth) },
           { key: 'amount', header: 'Amount', render: (d) => <span>{formatINR(d.amount)}{d.lateFee ? <span className="block text-xs text-warning">incl. late fee {formatINR(d.lateFee)}</span> : null}</span> },
           { key: 'paidAmount', header: 'Paid', render: (d) => formatINR(d.paidAmount) },
           { key: 'status', header: 'Status', render: (d) => <StatusBadge status={d.status} /> },
           { key: 'dueDate', header: 'Due', render: (d) => formatDate(d.dueDate) },
         ]}
       />
-      <h2 className="mt-10 font-display text-2xl">Rent plans</h2>
+      <LoadMore query={dues} shown={rows.length} total={total} />
+      <h2 className="mb-3 mt-10 font-display text-2xl">Rent plans</h2>
       <DataTable
+        loading={plans.isLoading}
+        error={plans.error}
+        onRetry={plans.refetch}
         rows={visiblePlans}
         emptyTitle="No rent plans"
         columns={[
@@ -205,18 +216,20 @@ export function RentPlanCreatePage() {
 export function RentDueDetailPage() {
   const { rentDueId } = useParams()
   const user = useAuthStore((s) => s.user)
-  const dues = useQuery({ queryKey: ['rent-dues'], queryFn: () => rentApi.dues() })
-  const due = asArray(dues.data).find((d) => d._id === rentDueId)
+  const qc = useQueryClient()
+  const query = useQuery({ queryKey: ['rent-dues', 'one', rentDueId], queryFn: () => rentApi.due(rentDueId) })
+  const due = query.data
   const plans = useQuery({ queryKey: ['rent-plans'], queryFn: () => rentApi.plans() })
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [planId, setPlanId] = useState('')
   const generate = useMutation({
     mutationFn: () => rentApi.generateDue(planId, { billingMonth: month }),
-    onSuccess: () => toast.success('Rent due generated.'),
+    onSuccess: () => { toast.success('Rent due generated.'); qc.invalidateQueries({ queryKey: ['rent-dues'] }) },
     onError: (e) => toast.error(e.message),
   })
   const [payOpen, setPayOpen] = useState(false)
   const [pay, setPay] = useState({ amount: '', method: 'CASH', transactionReference: '', paymentDate: toInputDate(new Date()), notes: '' })
+  const [saveKey, renewKey] = useSaveKey()
   const collect = useMutation({
     mutationFn: () =>
       paymentApi.create({
@@ -226,10 +239,13 @@ export function RentDueDetailPage() {
         transactionReference: pay.method === 'UPI' ? pay.transactionReference : undefined,
         paymentDate: pay.paymentDate,
         notes: pay.notes || undefined,
-      }),
+      }, saveKey),
     onSuccess: () => {
+      renewKey()
+      ;['rent-dues', 'payments', 'collectable', 'dashboard'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
       toast.success('Payment recorded successfully.')
       setPayOpen(false)
+      setPay((p) => ({ ...p, amount: '', transactionReference: '' }))
     },
     onError: (e) => toast.error(e.message),
   })
@@ -237,9 +253,9 @@ export function RentDueDetailPage() {
   return (
     <div className="max-w-xl">
       <PageHeader
-        title={due ? `Rent ${due.billingMonth}` : 'Rent due'}
+        title={due ? `Rent for ${monthLabel(due.billingMonth)}` : 'Rent due'}
         actions={
-          can(user, PERMISSIONS.COLLECT_RENT) ? (
+          due && can(user, PERMISSIONS.COLLECT_RENT) ? (
             <Button onClick={() => {
               if (due) setPay((p) => ({ ...p, amount: p.amount || String(Math.max(0, due.amount - due.paidAmount)) }))
               setPayOpen(true)
@@ -256,9 +272,7 @@ export function RentDueDetailPage() {
           <StatusBadge status={due.status} />
           <p>Due {formatDate(due.dueDate)}</p>
         </Card>
-      ) : (
-        <p className="text-sm text-ink-600">If this due is not in the list, generate it from a rent plan below.</p>
-      )}
+      ) : query.isLoading ? <TableSkeleton rows={3} /> : <ErrorState message={query.error?.message} onRetry={query.refetch} />}
       {can(user, PERMISSIONS.ADD_DUES) ? (
         <Card className="mt-6 grid gap-3 p-6">
           <h2 className="font-display text-xl">Generate monthly due</h2>
@@ -301,10 +315,10 @@ export function PaymentListPage() {
   const [status, setStatus] = useState('')
   const [method, setMethod] = useState('')
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const query = useQuery({
-    queryKey: ['payments', { status, method, propertyId }],
-    queryFn: () => paymentApi.list({ ...(status ? { status } : {}), ...(method ? { method } : {}), ...(propertyId ? { propertyId } : {}) }),
-  })
+  const [text, setText] = useState('')
+  const search = useLater(text.trim())
+  const { query, rows, total, totals } = usePages(['payments', 'page', { status, method, propertyId, search }], (page) =>
+    paymentApi.page({ page, ...(status ? { status } : {}), ...(method ? { method } : {}), ...(propertyId ? { propertyId } : {}), ...(search ? { search } : {}) }))
   return (
     <div>
       <PageHeader title="Payments" />
@@ -331,13 +345,17 @@ export function PaymentListPage() {
           value={method}
           onChange={setMethod}
         />
+        <div className="max-w-sm"><Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, mobile, UPI or receipt number" aria-label="Find a payment" maxLength={60} /></div>
       </div>
+      {total ? <Totals items={[['Verified', formatINR(totals.verified)], ['Waiting', formatINR(totals.pending)], ['Rejected', formatINR(totals.rejected)]]} /> : null}
       <DataTable
         loading={query.isLoading}
-        error={query.error}
-        rows={query.data || []}
+        error={rows.length ? null : query.error}
+        onRetry={query.refetch}
+        rows={rows}
         rowTo={(p) => `/payments/${p._id}`}
-        emptyTitle="No payments"
+        emptyTitle={search || status || method ? 'Nothing found' : 'No payments'}
+        emptyDescription={search || status || method ? 'No payment matches. Try another name or filter.' : 'Payments show here as soon as one is recorded.'}
         columns={[
           { key: 'amount', header: 'Amount', render: (p) => <span className="tabular font-medium">{formatINR(p.amount)}</span> },
           { key: 'tenant', header: 'Tenant', render: (p) => nameOf(p.tenant) },
@@ -346,6 +364,7 @@ export function PaymentListPage() {
           { key: 'paymentDate', header: 'Date', render: (p) => formatDate(p.paymentDate) },
         ]}
       />
+      <LoadMore query={query} shown={rows.length} total={total} />
     </div>
   )
 }
@@ -359,12 +378,12 @@ export function PaymentDetailPage() {
   const p = query.data
   const verify = useMutation({
     mutationFn: () => paymentApi.verify(paymentId),
-    onSuccess: () => { toast.success('Payment verified.'); qc.invalidateQueries({ queryKey: ['payment', paymentId] }) },
+    onSuccess: () => { toast.success('Payment verified.'); ['payment', 'payments', 'rent-dues', 'dashboard'].forEach((key) => qc.invalidateQueries({ queryKey: [key] })) },
     onError: (e) => toast.error(e.message),
   })
   const reject = useMutation({
     mutationFn: () => paymentApi.reject(paymentId, { notes }),
-    onSuccess: () => { toast.success('Payment rejected.'); qc.invalidateQueries({ queryKey: ['payment', paymentId] }) },
+    onSuccess: () => { toast.success('Payment rejected.'); ['payment', 'payments', 'rent-dues', 'dashboard'].forEach((key) => qc.invalidateQueries({ queryKey: [key] })) },
     onError: (e) => toast.error(e.message),
   })
   return (

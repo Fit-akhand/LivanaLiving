@@ -10,6 +10,7 @@ import { PERMISSIONS } from '../constants/permissions.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { accessiblePropertyIds, checkPropertyAccess, createError, isOwner } from './access.js'
 import { missingForSubmit } from './kycService.js'
+import { saveOnce } from './saveOnce.js'
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
@@ -183,35 +184,40 @@ export const listIncomplete = async ({ user, propertyId }) => {
 }
 
 // Deposit money received after move-in (the balance, paid in one or more parts).
-export const collectDeposit = async ({ user, tenantId, data }) => {
+export const collectDeposit = async ({ user, tenantId, data, key = null }) => {
   const tenant = await loadTenant(user, tenantId, PERMISSIONS.COLLECT_RENT)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 400)
 
-  const [existing, booking] = await Promise.all([
-    Deposit.findOne({ tenant: tenant._id }),
-    Booking.findOne({ tenant: tenant._id, status: 'COMPLETED' }).sort({ checkedInAt: -1 }).select('depositAmount').lean(),
-  ])
-  if (existing?.status === 'SETTLED') throw createError('This deposit has already been settled.', 409)
+  const { result } = await saveOnce({
+    user, key, action: 'COLLECT_DEPOSIT', payload: { tenantId, ...data },
+    work: async (session) => {
+      const existing = await Deposit.findOne({ tenant: tenant._id }).session(session)
+      if (existing?.status === 'SETTLED') throw createError('This deposit has already been settled.', 409)
+      const booking = await Booking.findOne({ tenant: tenant._id, status: 'COMPLETED' }).sort({ checkedInAt: -1 }).select('depositAmount').session(session).lean()
 
-  const agreed = existing?.agreedAmount || booking?.depositAmount || 0
-  const held = existing?.amount || 0
-  if (agreed > 0 && held + data.amount > agreed) {
-    throw createError(`Only ${rupees(Math.max(0, agreed - held))} of the deposit is left to collect.`, 400)
-  }
+      const agreed = existing?.agreedAmount || booking?.depositAmount || 0
+      const held = existing?.amount || 0
+      if (agreed > 0 && held + data.amount > agreed) {
+        throw createError(`Only ${rupees(Math.max(0, agreed - held))} of the deposit is left to collect.`, 400)
+      }
 
-  const receipt = { amount: data.amount, method: data.method, reference: data.reference || null, receivedOn: todayInIndia(), recordedBy: user._id, recordedByName: user.name }
-  if (existing) {
-    // Keep the history complete for deposits entered before receipts were listed.
-    if (!existing.receipts.length) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
-    existing.receipts.push(receipt)
-    existing.amount = held + data.amount
-    existing.method = data.method
-    existing.receivedOn = receipt.receivedOn
-    await existing.save()
-    return existing
-  }
-  return Deposit.create({
-    organization: user.organization, property: tenant.property._id, tenant: tenant._id, amount: data.amount, agreedAmount: agreed || null,
-    receivedOn: receipt.receivedOn, method: data.method, receipts: [receipt], recordedBy: user._id,
+      const receipt = { amount: data.amount, method: data.method, reference: data.reference || null, receivedOn: todayInIndia(), recordedBy: user._id, recordedByName: user.name }
+      if (existing) {
+        // Keep the history complete for deposits entered before receipts were listed.
+        if (!existing.receipts.length) existing.receipts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
+        existing.receipts.push(receipt)
+        existing.amount = held + data.amount
+        existing.method = data.method
+        existing.receivedOn = receipt.receivedOn
+        await existing.save({ session })
+        return existing
+      }
+      const [created] = await Deposit.create([{
+        organization: user.organization, property: tenant.property._id, tenant: tenant._id, amount: data.amount, agreedAmount: agreed || null,
+        receivedOn: receipt.receivedOn, method: data.method, receipts: [receipt], recordedBy: user._id,
+      }], { session })
+      return created
+    },
   })
+  return result
 }

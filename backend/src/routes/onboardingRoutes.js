@@ -5,6 +5,7 @@ import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import { handle, idParam, objectId } from '../utils/http.js'
 import { collectDeposit, getOnboarding, listIncomplete } from '../services/onboardingService.js'
+import { saveKeyOf } from '../services/saveOnce.js'
 import { moneyReceived } from './bookingRoutes.js'
 
 const router = express.Router()
@@ -15,7 +16,7 @@ router.get('/', validateQuery(z.object({ propertyId: objectId.optional() })), ha
 router.get('/:tenantId', validateParams(idParam('tenantId')), handle((req) => getOnboarding({ user: req.user, tenantId: req.params.tenantId })))
 
 router.post('/:tenantId/deposit-payments', validateParams(idParam('tenantId')), validate(moneyReceived), handle(
-  (req) => collectDeposit({ user: req.user, tenantId: req.params.tenantId, data: req.body }),
+  (req) => collectDeposit({ user: req.user, key: saveKeyOf(req), tenantId: req.params.tenantId, data: req.body }),
   { status: 201, message: 'Deposit payment recorded.' }
 ))
 

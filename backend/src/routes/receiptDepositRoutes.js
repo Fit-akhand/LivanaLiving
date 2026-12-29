@@ -7,6 +7,7 @@ import { sendKycFile } from '../services/kycStorage.js'
 import { getReceipt } from '../services/receiptService.js'
 import * as deposits from '../services/depositService.js'
 import * as adjustRequests from '../services/securityAdjustService.js'
+import { saveKeyOf } from '../services/saveOnce.js'
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id')
 const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -61,7 +62,7 @@ depositRouter.post('/adjust-requests/:id/decline', validate(declineAdjustBody), 
 
 depositRouter.get('/', wrap(async (req, res) => send(res, { deposits: await deposits.listDeposits({ user: req.user, propertyId: req.query.propertyId }) })))
 depositRouter.get('/tenant/:tenantId', wrap(async (req, res) => send(res, { deposit: await deposits.getTenantDeposit({ user: req.user, tenantId: req.params.tenantId }) })))
-depositRouter.put('/tenant/:tenantId', validate(depositBody), wrap(async (req, res) => send(res, { deposit: await deposits.saveDeposit({ user: req.user, tenantId: req.params.tenantId, data: req.body }) }, 'Deposit saved.')))
+depositRouter.put('/tenant/:tenantId', validate(depositBody), wrap(async (req, res) => send(res, { deposit: await deposits.saveDeposit({ user: req.user, key: saveKeyOf(req), tenantId: req.params.tenantId, data: req.body }) }, 'Deposit saved.')))
 // A preview changes nothing, so it is a GET.
 depositRouter.get('/tenant/:tenantId/preview', wrap(async (req, res) => {
   let raw = []
@@ -71,7 +72,7 @@ depositRouter.get('/tenant/:tenantId/preview', wrap(async (req, res) => {
   const keepSecurity = req.query.keepSecurity === 'true' || req.query.keepSecurity === '1'
   send(res, await deposits.previewSettlement({ user: req.user, tenantId: req.params.tenantId, deductions: parsed.data, keepSecurity }))
 }))
-depositRouter.post('/tenant/:tenantId/settle', validate(settleBody), wrap(async (req, res) => send(res, { deposit: await deposits.settleDeposit({ user: req.user, tenantId: req.params.tenantId, ...req.body }) }, 'Deposit settled.')))
+depositRouter.post('/tenant/:tenantId/settle', validate(settleBody), wrap(async (req, res) => send(res, { deposit: await deposits.settleDeposit({ user: req.user, key: saveKeyOf(req), tenantId: req.params.tenantId, ...req.body }) }, 'Deposit settled.')))
 
 // Security deposit payment proof photo (used by Add Resident and the Deposit tab).
 depositRouter.post('/:depositId/proof', kycUpload, wrap(async (req, res) => {

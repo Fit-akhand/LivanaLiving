@@ -83,8 +83,10 @@ apiClient.interceptors.response.use(
   async (error) => {
     const status = error.response?.status
     const payload = error.response?.data
-    const message =
-      payload?.message || error.message || 'Unable to complete this request.'
+    // No answer at all: a lost connection or a slow one.
+    const message = error.response
+      ? payload?.message || error.message || 'Unable to complete this request.'
+      : 'No answer from the server. Check your internet and try again.'
     const errors = payload?.errors
     const failure = new ApiError({
       message,

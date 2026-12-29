@@ -7,6 +7,7 @@ import { validate, validateParams, validateQuery } from '../middlewares/validate
 import { handle, idParam, objectId } from '../utils/http.js'
 import { ADVANCE_METHODS } from '../utils/advanceRules.js'
 import { advanceSummary, cancelAdvance, listAdvances, returnAdvance, takeAdvance, updateAdvance } from '../services/advanceService.js'
+import { saveKeyOf } from '../services/saveOnce.js'
 import { MONTH_PATTERN } from '../utils/dueState.js'
 
 const day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Choose a date.')
@@ -31,7 +32,7 @@ router.get('/summary', validateQuery(z.object({ from: day, to: day, propertyId: 
 router.post('/', validate(z.object({
   tenantId: objectId, amount, method, forMonth: forMonth.optional(), receivedOn: day.optional(), reference: z.string().trim().max(100).optional(), note,
 }).strict()), handle(
-  (req) => takeAdvance({ user: req.user, data: req.body }),
+  (req) => takeAdvance({ user: req.user, key: saveKeyOf(req), data: req.body }),
   { status: 201, message: 'Advance recorded.' }
 ))
 
@@ -44,7 +45,7 @@ router.patch('/:id', validateParams(idParam()), validate(z.object({
 ))
 
 router.post('/:id/return', validateParams(idParam()), validate(z.object({ amount, method, returnedOn: day.optional(), note }).strict()), handle(
-  (req) => returnAdvance({ user: req.user, id: req.params.id, data: req.body }),
+  (req) => returnAdvance({ user: req.user, key: saveKeyOf(req), id: req.params.id, data: req.body }),
   { message: 'Return recorded.' }
 ))
 

@@ -1,13 +1,13 @@
 const DATE_FMT = new Intl.DateTimeFormat('en-IN', {
   day: '2-digit',
-  month: 'short',
+  month: '2-digit',
   year: 'numeric',
   timeZone: 'Asia/Kolkata',
 })
 
 const DATETIME_FMT = new Intl.DateTimeFormat('en-IN', {
   day: '2-digit',
-  month: 'short',
+  month: '2-digit',
   year: 'numeric',
   hour: '2-digit',
   minute: '2-digit',

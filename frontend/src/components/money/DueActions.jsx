@@ -4,6 +4,7 @@ import { paymentApi } from '../../services/apis'
 import { Button, Field, Input, Select, Textarea } from '../ui'
 import { toast } from '../../store/toastStore'
 import { formatINR } from '../../utils/format'
+import { useSaveKey } from '../../utils/saveKey'
 import { monthLabel } from '../../utils/dates'
 
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
@@ -16,11 +17,12 @@ export function DueActions({ mode, due, onBack, onDone }) {
   // From the security: start with the smaller of what is left on the bill and what security is left.
   const [amount, setAmount] = useState(() => (security ? String(Math.max(0, Math.min(Number(due.balance) || 0, Number(due.securityLeft) || 0))) : ''))
   const [note, setNote] = useState('')
+  const [saveKey, renewKey] = useSaveKey()
   const save = useMutation({
     mutationFn: () => security
-      ? paymentApi.fromSecurity(due.rentDueId, { amount: Number(amount), note: note.trim() })
-      : paymentApi.adjustDue(due.rentDueId, { kind, change: (kind === 'ADJUSTMENT' && direction === 'MORE' ? 1 : -1) * Number(amount), note: note.trim() }),
-    onSuccess: () => { toast.success(security ? `${formatINR(Number(amount))} taken from the security.` : 'Rent changed.'); onDone() },
+      ? paymentApi.fromSecurity(due.rentDueId, { amount: Number(amount), note: note.trim() }, saveKey)
+      : paymentApi.adjustDue(due.rentDueId, { kind, change: (kind === 'ADJUSTMENT' && direction === 'MORE' ? 1 : -1) * Number(amount), note: note.trim() }, saveKey),
+    onSuccess: () => { renewKey(); toast.success(security ? `${formatINR(Number(amount))} taken from the security.` : 'Rent changed.'); onDone() },
     onError: fail,
   })
   return (

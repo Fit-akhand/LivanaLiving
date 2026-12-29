@@ -53,6 +53,9 @@ export const createPaymentSchema = z
       )
       .optional()
       .nullable(),
+
+    // Record and verify together (only for someone who may verify payments here).
+    verify: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (

@@ -8,6 +8,7 @@ import { Badge, Button, Card, Field, Input, PageHeader, Select, Textarea } from 
 import { DataTable } from '../../components/tables/DataTable'
 import { Modal } from '../../components/modals/Modal'
 import { PhotoButton } from '../../components/camera/PhotoButton'
+import { useSaveKey } from '../../utils/saveKey'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
@@ -40,9 +41,10 @@ export function DepositPanel({ tenant }) {
     qc.invalidateQueries({ queryKey: ['deposits'] })
   }
 
+  const [saveKey, renewKey] = useSaveKey()
   const save = useMutation({
-    mutationFn: () => depositApi.save(tenant._id, { amount: Number(form.amount), receivedOn: form.receivedOn, method: form.method, notes: form.notes || null }),
-    onSuccess: () => { toast.success('Deposit saved.'); setOpen(false); refresh() },
+    mutationFn: () => depositApi.save(tenant._id, { amount: Number(form.amount), receivedOn: form.receivedOn, method: form.method, notes: form.notes || null }, saveKey),
+    onSuccess: () => { renewKey(); toast.success('Deposit saved.'); setOpen(false); refresh() },
     onError: (e) => toast.error(e.message),
   })
 
@@ -158,8 +160,9 @@ export function SettlementPage() {
     queryFn: () => depositApi.preview(tenantId, deductions, keepSecurity),
     placeholderData: (previous) => previous,
   })
+  const [saveKey] = useSaveKey()
   const settle = useMutation({
-    mutationFn: () => depositApi.settle(tenantId, { deductions, refundMethod, settledOn, keepSecurity }),
+    mutationFn: () => depositApi.settle(tenantId, { deductions, refundMethod, settledOn, keepSecurity }, saveKey),
     onSuccess: () => {
       toast.success('Deposit settled.')
       qc.invalidateQueries({ queryKey: ['deposit', tenantId] })

@@ -10,6 +10,9 @@ import { Link } from 'react-router-dom'
 const lazyPage = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })))
 
 const ReservationStatusPage = lazyPage(() => import('../pages/public/ReservationStatusPage'), 'ReservationStatusPage')
+const PrivacyPage = lazyPage(() => import('../pages/public/LegalPages'), 'PrivacyPage')
+const TermsPage = lazyPage(() => import('../pages/public/LegalPages'), 'TermsPage')
+const DeletionRequestsPage = lazyPage(() => import('../pages/settings/DeletionRequestsPage'), 'DeletionRequestsPage')
 const PaymentSettingsPage = lazyPage(() => import('../pages/finance/PaymentSettingsPage'), 'PaymentSettingsPage')
 const PricingPage = lazyPage(() => import('../pages/pricing/PricingPage'), 'PricingPage')
 const AcceptTenantPage = lazyPage(() => import('../pages/auth/AuthPages'), 'AcceptTenantPage')
@@ -165,6 +168,8 @@ export function AppRoutes() {
       </Route>
 
       {/* Opened from a link or QR code, without signing in */}
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
       <Route path="/visit/:code" element={<VisitRequestPage />} />
       <Route path="/pass/:token" element={<PassPage />} />
       <Route path="/guest/:token" element={<GuestApprovePage />} />
@@ -185,6 +190,7 @@ export function AppRoutes() {
               <Route path="/notification-settings" element={<NotificationSettingsPage />} />
               <Route path="/rent-rules" element={<RentRulesPage />} />
               <Route path="/change-log" element={<ChangeLogPage />} />
+              <Route path="/deletion-requests" element={<DeletionRequestsPage />} />
               <Route path="/document-templates" element={<TemplatePage />} />
               <Route path="/public-page" element={<ListingPage />} />
               <Route path="/prices" element={<PricingPage />} />

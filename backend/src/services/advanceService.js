@@ -15,6 +15,7 @@ import { currentMonth } from '../utils/moneyDates.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { accessiblePropertyIds, createError, isOwner, notifyStaff, notifyTenantInApp, tenantForUser } from './access.js'
 import { nextReceiptNumber } from './receiptNumber.js'
+import { saveOnce } from './saveOnce.js'
 
 const OPEN_DUES = ['PENDING', 'PARTIAL', 'OVERDUE']
 const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`
@@ -124,7 +125,7 @@ export const mayHandle = async (user, propertyId) => {
 
 export const MAX_ADVANCE_MONTHS = 12
 
-export const takeAdvance = async ({ user, data }) => {
+export const takeAdvance = async ({ user, data, key = null }) => {
   const tenant = await tenantFor(user, data.tenantId, PERMISSIONS.VERIFY_PAYMENTS)
   if (tenant.status === 'LEFT') throw createError('This resident has moved out.', 409)
   const receivedOn = data.receivedOn || todayInIndia()
@@ -132,12 +133,19 @@ export const takeAdvance = async ({ user, data }) => {
   const reference = data.reference || null
   if (reference && (await referenceUsedElsewhere({ organization: user.organization, reference, tenantId: tenant._id }))) throw createError('This transaction number has already been recorded.', 409)
 
-  const advance = await Advance.create({
-    organization: user.organization, property: tenant.property, tenant: tenant._id,
-    amount: data.amount, balance: data.amount, method: data.method, reference, receivedOn, note: data.note || null,
-    forMonth: data.forMonth || currentMonth(),
-    takenBy: who(user), receiptNumber: await nextReceiptNumber(user.organization),
+  const { result: advance, repeated } = await saveOnce({
+    user, key, action: 'TAKE_ADVANCE', payload: data,
+    work: async (session) => (await Advance.create([{
+      organization: user.organization, property: tenant.property, tenant: tenant._id,
+      amount: data.amount, balance: data.amount, method: data.method, reference, receivedOn, note: data.note || null,
+      forMonth: data.forMonth || currentMonth(),
+      takenBy: who(user), receiptNumber: await nextReceiptNumber(user.organization, session),
+    }], { session }))[0],
   })
+  if (repeated) {
+    const saved = await populated(Advance.findById(advance._id)).lean()
+    return { advance: saved, usedNow: saved.used }
+  }
 
   const message = `${rupees(advance.amount)} advance received by ${user.name} (receipt ${advance.receiptNumber}).`
   notifyTenantInApp({ tenant, type: 'GENERAL', title: 'Advance received', message })
@@ -159,25 +167,30 @@ const loadAdvance = async (user, id) => {
   return advance
 }
 
-export const returnAdvance = async ({ user, id, data }) => {
+export const returnAdvance = async ({ user, id, data, key = null }) => {
   const found = await loadAdvance(user, id)
   const returnedOn = data.returnedOn || todayInIndia()
   if (returnedOn > todayInIndia()) throw createError('The date cannot be in the future.', 400)
   if (returnedOn < found.receivedOn) throw createError('The money cannot go back before it was received.', 400)
 
   // Only if the balance still covers it, even if rent used some of it a moment ago.
-  const saved = await Advance.findOneAndUpdate(
-    { _id: found._id, status: 'ACTIVE', balance: { $gte: data.amount } },
-    {
-      $inc: { returned: data.amount, balance: -data.amount },
-      $push: { returns: { amount: data.amount, method: data.method, returnedOn, note: data.note || null, ...who(user) } },
+  const { result: saved, repeated } = await saveOnce({
+    user, key, action: 'RETURN_ADVANCE', payload: { id, ...data },
+    work: async (session) => {
+      const changed = await Advance.findOneAndUpdate(
+        { _id: found._id, status: 'ACTIVE', balance: { $gte: data.amount } },
+        {
+          $inc: { returned: data.amount, balance: -data.amount },
+          $push: { returns: { amount: data.amount, method: data.method, returnedOn, note: data.note || null, ...who(user) } },
+        },
+        { returnDocument: 'after', session }
+      )
+      if (changed) return changed
+      const now = await Advance.findById(found._id).select('balance').session(session).lean()
+      throw createError(`Only ${rupees(now.balance)} of this advance is left.`, 409)
     },
-    { returnDocument: 'after' }
-  )
-  if (!saved) {
-    const now = await Advance.findById(found._id).select('balance').lean()
-    throw createError(`Only ${rupees(now.balance)} of this advance is left.`, 409)
-  }
+  })
+  if (repeated) return { advance: await populated(Advance.findById(saved._id)).lean() }
   const tenant = await Tenant.findById(saved.tenant)
   notifyTenantInApp({ tenant, type: 'GENERAL', title: 'Advance returned', message: `${rupees(data.amount)} of your advance was returned by ${user.name}.` })
   return { advance: await populated(Advance.findById(saved._id)).lean() }

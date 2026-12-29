@@ -21,6 +21,7 @@ import { agreementEndDay, DEFAULT_AGREEMENT_MONTHS } from '../utils/agreementDat
 import { accessiblePropertyIds, checkPropertyAccess, createError, notifyStaff } from './access.js'
 import { heldBedIds } from './bookingHolds.js'
 import { buildReferral } from './referralService.js'
+import { saveOnce } from './saveOnce.js'
 import { deleteKycFile } from './kycStorage.js'
 
 export const BOOKING_VIEW = [PERMISSIONS.VIEW_BOOKINGS, PERMISSIONS.MANAGE_BOOKINGS]
@@ -428,28 +429,35 @@ export const updateBooking = async ({ user, id, data }) => {
   return view(user, booking)
 }
 
-export const addReceipt = async ({ user, id, receipt }) => {
-  const booking = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
-  mustBeOpen(booking)
-  await requireCollect(user, booking.property)
-  if (receipt.reference && (await referenceUsedElsewhere({ organization: user.organization, reference: receipt.reference, tenantId: booking.tenant, bookingId: booking._id }))) {
-    throw createError('This transaction number has already been recorded.', 409)
-  }
+export const addReceipt = async ({ user, id, receipt, key = null }) => {
+  const found = await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS)
+  await requireCollect(user, found.property)
 
-  const paid = tokenPaid(booking) + receipt.amount
-  if (booking.amount > 0 && paid > booking.amount) {
-    throw createError(`Only ${rupees(booking.amount - tokenPaid(booking))} of the token is left to collect.`, 400)
-  }
-  checkNotTooMuch(paid, booking.monthlyRent, booking.depositAmount)
-  booking.receipts.push(makeReceipt(user, receipt))
-  booking.paymentStatus = paymentStatusFor(booking.amount, paid)
-  if (booking.status === 'PENDING') {
-    booking.status = 'CONFIRMED'
-    booking.confirmedBy = user._id
-    booking.confirmedAt = new Date()
-  }
-  await booking.save()
-  return view(user, booking)
+  await saveOnce({
+    user, key, action: 'BOOKING_RECEIPT', payload: { id, ...receipt },
+    work: async (session) => {
+      const booking = await Booking.findById(found._id).session(session)
+      mustBeOpen(booking)
+      if (receipt.reference && (await referenceUsedElsewhere({ organization: user.organization, reference: receipt.reference, tenantId: booking.tenant, bookingId: booking._id }))) {
+        throw createError('This transaction number has already been recorded.', 409)
+      }
+      const paid = tokenPaid(booking) + receipt.amount
+      if (booking.amount > 0 && paid > booking.amount) {
+        throw createError(`Only ${rupees(booking.amount - tokenPaid(booking))} of the token is left to collect.`, 400)
+      }
+      checkNotTooMuch(paid, booking.monthlyRent, booking.depositAmount)
+      booking.receipts.push(makeReceipt(user, receipt))
+      booking.paymentStatus = paymentStatusFor(booking.amount, paid)
+      if (booking.status === 'PENDING') {
+        booking.status = 'CONFIRMED'
+        booking.confirmedBy = user._id
+        booking.confirmedAt = new Date()
+      }
+      await booking.save({ session })
+      return { _id: booking._id }
+    },
+  })
+  return view(user, await loadBooking(user, id, PERMISSIONS.MANAGE_BOOKINGS))
 }
 
 export const confirmBooking = async ({ user, id }) => {

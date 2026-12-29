@@ -1,5 +1,3 @@
-import mongoose from 'mongoose'
-
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
 import Tenant from '../models/Tenant.js'
@@ -10,6 +8,7 @@ import { notifyPaymentOutcome, notifyPaymentSubmitted } from './eventMessaging.j
 import { nextReceiptNumber } from './receiptNumber.js'
 import { qrOf } from '../utils/bankRules.js'
 import { useAdvances } from './advanceService.js'
+import { saveOnce } from './saveOnce.js'
 import { referenceUsedElsewhere } from './transactionReferences.js'
 import {
   createNotification,
@@ -291,7 +290,8 @@ const checkPaymentVerificationAccess = async ({
 // CREATE PAYMENT
 // --------------------------------------------------
 
-export const createPayment = async ({
+// Records one payment inside the caller's transaction.
+export const createPaymentIn = async (session, {
   user,
   paymentData,
 }) => {
@@ -307,7 +307,7 @@ export const createPayment = async ({
   const rentDue = await RentDue.findOne({
     _id: paymentData.rentDueId,
     organization: user.organization,
-  })
+  }).session(session)
 
   if (!rentDue) {
     const error = new Error(
@@ -365,7 +365,7 @@ export const createPayment = async ({
     throw createError('A payment with this transaction reference already exists.', 409)
   }
 
-  const payment = await Payment.create({
+  const [payment] = await Payment.create([{
     organization: rentDue.organization,
     property: rentDue.property,
     tenant: rentDue.tenant,
@@ -378,9 +378,23 @@ export const createPayment = async ({
     notes: paymentData.notes || null,
     recordedBy: user._id,
     status: 'PENDING',
-  })
+  }], { session })
 
   return payment
+}
+
+// Saved once for one form (see saveOnce). With `verify`, the payment is recorded and verified together.
+export const createPayment = async ({ user, paymentData, key = null }) => {
+  const { verify = false, ...data } = paymentData
+  const { result, repeated } = await saveOnce({
+    user, key, action: 'PAYMENT', payload: paymentData,
+    work: async (session) => {
+      const payment = await createPaymentIn(session, { user, paymentData: data })
+      return verify ? verifyPaymentIn(session, { user, paymentId: payment._id }) : payment
+    },
+  })
+  if (verify && !repeated) await notifyPaymentOutcome(result, 'VERIFIED')
+  return result
 }
 
 const createPaymentReceivedNotifications = async ({
@@ -469,6 +483,7 @@ const createPaymentReceivedNotifications = async ({
 export const createTenantPayment = async ({
   user,
   paymentData,
+  key = null,
 }) => {
   // ------------------------------------------------
   // USER VALIDATION
@@ -609,8 +624,9 @@ export const createTenantPayment = async ({
   // CREATE PAYMENT
   // ------------------------------------------------
 
-  const payment =
-  await Payment.create({
+  const { result: payment, repeated } = await saveOnce({
+    user, key, action: 'TENANT_PAYMENT', payload: paymentData,
+    work: async (session) => (await Payment.create([{
     organization:
       rentDue.organization,
 
@@ -650,7 +666,9 @@ export const createTenantPayment = async ({
 
     verifiedAt:
       null,
+  }], { session }))[0],
   })
+  if (repeated) return payment
 
   try {
   await notifyPropertyManagerPaymentReceived({
@@ -839,6 +857,7 @@ export const getPayments = async ({
       await PropertyManagerAssignment.find({
         manager: user._id,
         status: 'ACTIVE',
+        permissions: PERMISSIONS.VIEW_PAYMENTS,
       }).select('property')
 
     const propertyIds =
@@ -848,7 +867,7 @@ export const getPayments = async ({
       )
 
     if (propertyIds.length === 0) {
-      return []
+      throw createError('You do not have permission to see payments.', 403)
     }
 
     filter.property = within(propertyIds)
@@ -1004,7 +1023,8 @@ export const getPaymentById = async ({
 // VERIFY PAYMENT
 // --------------------------------------------------
 
-export const verifyPayment = async ({
+// Verifies one payment inside the caller's transaction.
+export const verifyPaymentIn = async (session, {
   user,
   paymentId,
 }) => {
@@ -1019,12 +1039,6 @@ export const verifyPayment = async ({
     error.statusCode = 400
     throw error
   }
-
-  const session =
-    await mongoose.startSession()
-
-  try {
-    session.startTransaction()
 
     const payment =
       await Payment.findOne({
@@ -1162,17 +1176,16 @@ try {
   throw error
 }
 
-    await session.commitTransaction()
+  return payment
+}
 
-    await notifyPaymentOutcome(payment, 'VERIFIED')
-
-    return payment
-  } catch (error) {
-    await session.abortTransaction()
-    throw error
-  } finally {
-    await session.endSession()
-  }
+export const verifyPayment = async ({ user, paymentId }) => {
+  const { result: payment } = await saveOnce({
+    user, action: 'VERIFY_PAYMENT',
+    work: (session) => verifyPaymentIn(session, { user, paymentId }),
+  })
+  await notifyPaymentOutcome(payment, 'VERIFIED')
+  return payment
 }
 
 // --------------------------------------------------
@@ -1247,7 +1260,13 @@ export const rejectPayment = async ({
   payment.verifiedBy = null
   payment.verifiedAt = null
 
-  await payment.save()
+  // Only while it is still waiting, even if someone verified it a moment ago.
+  const { rejectionReason, rejectedBy, rejectedAt } = payment
+  const { matchedCount } = await Payment.updateOne(
+    { _id: payment._id, status: 'PENDING' },
+    { $set: { status: 'REJECTED', rejectionReason, rejectedBy, rejectedAt, verifiedBy: null, verifiedAt: null } }
+  )
+  if (!matchedCount) throw createError('This payment was just verified or rejected. Reload the page and check it.', 409)
 
   // The rent is open again, so an advance may pay it.
   await useAdvances(payment.organization, [payment.tenant])

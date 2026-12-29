@@ -10,6 +10,7 @@ import { asArray } from '../../utils/collections'
 import { formatINR, nameOf } from '../../utils/format'
 import { monthOptions, thisMonth, todayIndia } from '../../utils/dates'
 import { ADVANCE_METHODS, words } from '../../utils/expenses'
+import { useSaveKey } from '../../utils/saveKey'
 
 const message = (error) => error.errors?.[0]?.message || error.message
 export const refreshMoney = (qc) => ['advances', 'advance-summary', 'rent-dues', 'payments', 'collectable', 'expense-summary'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
@@ -43,9 +44,11 @@ export function AdvanceForm({ open, onClose, tenant, propertyId, advance }) {
     amount: Number(form.amount), method: form.method, forMonth: form.forMonth, receivedOn: form.receivedOn,
     ...(editing ? { reference: form.reference.trim() || null, note: form.note.trim() || null } : { ...(form.reference.trim() ? { reference: form.reference.trim() } : {}), ...(form.note.trim() ? { note: form.note.trim() } : {}) }),
   })
+  const [saveKey, renewKey] = useSaveKey()
   const save = useMutation({
-    mutationFn: () => (editing ? advanceApi.change(advance._id, body()) : advanceApi.take({ tenantId, ...body() })),
+    mutationFn: () => (editing ? advanceApi.change(advance._id, body()) : advanceApi.take({ tenantId, ...body() }, saveKey)),
     onSuccess: (result) => {
+      renewKey()
       if (editing) toast.success('Advance changed. What it had paid was taken back and paid again.')
       else toast.success(result.usedNow ? `Advance recorded. ${formatINR(result.usedNow)} paid rent, ${formatINR(result.advance.balance)} is kept for later months.` : `Advance recorded. Receipt ${result.advance.receiptNumber}.`)
       refreshMoney(qc)

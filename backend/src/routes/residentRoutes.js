@@ -20,6 +20,7 @@ import { sendKycFile } from '../services/kycStorage.js'
 import { askExtension, myExtension, withdrawExtension } from '../services/extensionService.js'
 import { applySecurityAdjust, getMySecurityAdjust, withdrawSecurityAdjust } from '../services/securityAdjustService.js'
 import { idParam } from '../utils/http.js'
+import { askDeletion, myDeletion, withdrawDeletion } from '../services/accountDeletionService.js'
 
 // Self-service for signed-in residents. Everything here works on the resident's own record only.
 const router = express.Router()
@@ -52,6 +53,12 @@ router.post(
   validateParams(idParam()),
   handle((req) => withdrawSecurityAdjust(req.user, req.params.id), { message: 'Request withdrawn.' })
 )
+
+// Asking to have the account deleted.
+router.get('/account-deletion', handle((req) => myDeletion(req.user)))
+router.post('/account-deletion', validate(z.object({ note: z.string().trim().max(300).optional() }).strict()),
+  handle((req) => askDeletion(req.user, req.body), { status: 201, message: 'Your request has been sent to the owner.' }))
+router.delete('/account-deletion', handle((req) => withdrawDeletion(req.user), { message: 'Request taken back.' }))
 
 router.get('/food-menu', handle((req) => getMenuForResident(req.user)))
 

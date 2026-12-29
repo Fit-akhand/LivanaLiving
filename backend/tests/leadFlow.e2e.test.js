@@ -393,6 +393,7 @@ describe('lead to move-in', { skip: !uri && 'set E2E_MONGO_URI to run' }, () => 
   })
 
   it('takes many months at move-in: advance rent needs a manager or the owner, a UTR, and at most 12 months', async () => {
+    await mongoose.models.Allocation.updateMany({ bed: ids.spare, status: 'ACTIVE' }, { status: 'ENDED', endDate: new Date() })
     await mongoose.models.Bed.updateOne({ _id: ids.spare }, { status: 'AVAILABLE' })
     await mongoose.models.Booking.updateMany({ bed: ids.spare, status: { $in: ['PENDING', 'CONFIRMED'] } }, { status: 'CANCELLED' })
     const booking = await ok('staff', 'POST', '/bookings', { propertyId: ids.property, name: 'Many Months', phone: '9000045777', gender: 'MALE', bedId: ids.spare, expectedMoveInDate: today, monthlyRent: 8000, depositAmount: 5000 })

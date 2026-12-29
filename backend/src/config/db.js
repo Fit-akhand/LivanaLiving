@@ -43,9 +43,26 @@ export const ensureDB = async (_req, _res, next) => {
     await connectDB()
     return next()
   } catch (error) {
-    const unavailable = new Error('Database connection unavailable. Please check MONGODB_URI and network access.')
+    const unavailable = new Error('The app cannot reach its data right now. Please try again in a minute.')
     unavailable.statusCode = 503
     unavailable.cause = error
     return next(unavailable)
+  }
+}
+
+export const HEALTH_WAIT_MS = 5000
+
+// Really asks the database. Fails when it has not answered in 5 seconds.
+export const databaseAnswers = async (waitMs = HEALTH_WAIT_MS) => {
+  let timer
+  try {
+    return await Promise.race([
+      connectDB().then(() => mongoose.connection.db.admin().command({ ping: 1 })).then((r) => r.ok === 1),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(false), waitMs) }),
+    ])
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
   }
 }

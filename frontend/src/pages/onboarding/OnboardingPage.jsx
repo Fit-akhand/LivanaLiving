@@ -9,6 +9,7 @@ import { METHODS, MoneyFields, moneyBody, noMoney } from '../../components/money
 import { KycPanel } from '../kyc/KycPanel'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
+import { useSaveKey } from '../../utils/saveKey'
 import { todayIndia } from '../../utils/dates'
 
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
@@ -16,7 +17,8 @@ const PAY_METHOD = { ...METHODS, ONLINE: 'Bank transfer' }
 
 function CollectModal({ title, start, methods, onSave, onClose, onDone }) {
   const [money, setMoney] = useState(() => ({ ...noMoney(), amount: start || '' }))
-  const save = useMutation({ mutationFn: () => onSave(moneyBody(money)), onSuccess: () => { toast.success('Payment recorded.'); onDone(); onClose() }, onError: fail })
+  const [saveKey] = useSaveKey()
+  const save = useMutation({ mutationFn: () => onSave(moneyBody(money), saveKey), onSuccess: () => { toast.success('Payment recorded.'); onDone(); onClose() }, onError: fail })
   return (
     <Modal open wide title={title} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Close</Button><Button type="submit" form="collect" loading={save.isPending} disabled={!moneyBody(money)}>Record</Button></>}>
       <form id="collect" onSubmit={(e) => { e.preventDefault(); save.mutate() }}><MoneyFields value={money} onChange={setMoney} methods={methods} expected={Number(start) || 0} required /></form>
@@ -85,7 +87,7 @@ function Money({ data, tenantId, onDone }) {
         ) : <p className="text-sm text-ink-600">No rent payments yet.</p>}
       </div>
 
-      {modal?.type === 'deposit' ? <CollectModal title="Collect security deposit" start={left || ''} onClose={() => setModal(null)} onDone={onDone} onSave={(body) => onboardingApi.collectDeposit(tenantId, body)} /> : null}
+      {modal?.type === 'deposit' ? <CollectModal title="Collect security deposit" start={left || ''} onClose={() => setModal(null)} onDone={onDone} onSave={(body, key) => onboardingApi.collectDeposit(tenantId, body, key)} /> : null}
       {modal?.type === 'rent' ? (
         <CollectModal
           title={`Collect rent for ${modal.due.billingMonth}`}
@@ -93,7 +95,7 @@ function Money({ data, tenantId, onDone }) {
           methods={['CASH', 'UPI']}
           onClose={() => setModal(null)}
           onDone={onDone}
-          onSave={(body) => paymentApi.create({ rentDueId: modal.due._id, amount: body.amount, method: body.method, transactionReference: body.reference || null, paymentDate: todayIndia() })}
+          onSave={(body, key) => paymentApi.create({ rentDueId: modal.due._id, amount: body.amount, method: body.method, transactionReference: body.reference || null, paymentDate: todayIndia() }, key)}
         />
       ) : null}
     </Card>

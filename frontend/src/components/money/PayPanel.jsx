@@ -6,6 +6,7 @@ import { DateInput } from '../ui/DateInput'
 import { toast } from '../../store/toastStore'
 import { formatINR } from '../../utils/format'
 import { monthLabel, todayIndia } from '../../utils/dates'
+import { useSaveKey } from '../../utils/saveKey'
 import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
@@ -60,7 +61,9 @@ export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onActio
         .filter((b) => b.part > 0)
     : []
 
+  const [saveKey, renewKey] = useSaveKey()
   const save = useMutation({
+    // Recorded and verified together, or not at all.
     mutationFn: async () => {
       if (many) {
         await paymentApi.collectMany({
@@ -70,24 +73,21 @@ export function PayPanel({ due: first, bills, onBack, onDone, onAdvance, onActio
           ...(form.method === 'UPI' ? { transactionReference: form.reference.trim() } : {}),
           paymentDate: form.date,
           verify,
-        })
+        }, saveKey)
         return verify
       }
-      const payment = await paymentApi.create({
+      await paymentApi.create({
         rentDueId: due.rentDueId,
         amount: Number(form.amount),
         method: form.method,
         ...(form.method === 'UPI' ? { transactionReference: form.reference.trim() } : {}),
         paymentDate: form.date,
-      })
-      if (!verify) return false
-      // The payment is saved even if verifying it fails; say which happened.
-      await paymentApi.verify(payment._id).catch((e) => {
-        throw new Error(`Payment saved but not verified: ${e.message}`)
-      })
-      return true
+        ...(verify ? { verify: true } : {}),
+      }, saveKey)
+      return verify
     },
     onSuccess: (verified) => {
+      renewKey()
       toast.success(
         verified
           ? `${formatINR(Number(form.amount))} received from ${due.name}. Receipt is ready.`

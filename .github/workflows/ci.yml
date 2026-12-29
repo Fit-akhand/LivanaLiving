@@ -1,11 +1,8 @@
-# Runs on every push and pull request to main: the server's syntax check and tests, then the web app's build.
+# Runs on every push to any branch: the server's syntax check and tests, then the web app's build.
 name: CI
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
 
 permissions:
   contents: read

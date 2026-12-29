@@ -16,6 +16,10 @@ const getList = async (url, params, ...keys) =>
 const mutate = async (method, url, body, ...keys) =>
   pickData(unwrap(await apiClient[method](url, body)), ...flattenKeys(keys))
 
+// Saving money: the form's own key goes along, so pressing Save twice saves once (see utils/saveKey).
+const saveMoney = async (key, method, url, body, ...keys) =>
+  pickData(unwrap(await apiClient[method](url, body, key ? { headers: { 'Idempotency-Key': key } } : undefined)), ...flattenKeys(keys))
+
 export const propertyApi = {
   list: () => getList('/properties', undefined, 'properties'),
   cards: () => getList('/properties/cards', undefined, 'properties'),
@@ -101,7 +105,7 @@ export const bookingApi = {
   get: (id) => get(`/bookings/${id}`),
   create: (body) => mutate('post', '/bookings', body),
   update: (id, body) => mutate('patch', `/bookings/${id}`, body),
-  addReceipt: (id, body) => mutate('post', `/bookings/${id}/receipts`, body),
+  addReceipt: (id, body, key) => saveMoney(key, 'post', `/bookings/${id}/receipts`, body),
   confirm: (id) => mutate('patch', `/bookings/${id}/confirm`, {}),
   cancel: (id, body) => mutate('patch', `/bookings/${id}/cancel`, body),
   moveIn: (id, body) => mutate('post', `/bookings/${id}/move-in`, body),
@@ -115,7 +119,7 @@ export const agreementApi = {
 export const onboardingApi = {
   incomplete: (params) => get('/onboarding', params),
   get: (tenantId) => get(`/onboarding/${tenantId}`),
-  collectDeposit: (tenantId, body) => mutate('post', `/onboarding/${tenantId}/deposit-payments`, body),
+  collectDeposit: (tenantId, body, key) => saveMoney(key, 'post', `/onboarding/${tenantId}/deposit-payments`, body),
 }
 
 export const rentApi = {
@@ -125,6 +129,9 @@ export const rentApi = {
   generateMonthly: (body) => mutate('post', '/rent/dues/generate', body),
   savePlan: (tenantId, body) => mutate('put', `/rent/tenant/${tenantId}/plan`, body),
   dues: (params) => getList('/rent/dues', params, 'dues'),
+  // 50 at a time: { rows, total, more, totals }.
+  duesPage: (params) => get('/rent/dues/page', params),
+  due: (id) => get(`/rent/dues/${id}`, undefined, 'due'),
   paymentInfo: (dueId) => get(`/rent/dues/${dueId}/payment-info`, undefined, 'paymentInfo'),
 }
 
@@ -133,16 +140,18 @@ export const paymentApi = {
   recordedReferences: () => get('/payments/recorded-references'),
   list: (params) => getList('/payments', params, 'payments'),
   get: (id) => get(`/payments/${id}`, undefined, 'payment'),
-  create: (body) => mutate('post', '/payments', body, 'payment'),
-  collectMany: (body) => mutate('post', '/payments/collect-many', body),
+  // 50 at a time: { rows, total, more, totals }.
+  page: (params) => get('/payments/page', params),
+  create: (body, key) => saveMoney(key, 'post', '/payments', body, 'payment'),
+  collectMany: (body, key) => saveMoney(key, 'post', '/payments/collect-many', body),
   utr: (reference) => get('/payments/utr', { reference }),
-  adjustDue: (dueId, body) => mutate('post', `/payments/dues/${dueId}/adjust`, body),
-  fromSecurity: (dueId, body) => mutate('post', `/payments/dues/${dueId}/from-security`, body),
+  adjustDue: (dueId, body, key) => saveMoney(key, 'post', `/payments/dues/${dueId}/adjust`, body),
+  fromSecurity: (dueId, body, key) => saveMoney(key, 'post', `/payments/dues/${dueId}/from-security`, body),
   verify: (id) => mutate('post', `/payments/${id}/verify`, {}, 'payment'),
   correct: (id, body) => mutate('patch', `/payments/${id}/correct`, body, 'payment'),
   reject: (id, body) => mutate('post', `/payments/${id}/reject`, body, 'payment'),
   tenantSummary: () => get('/payments/tenant/summary', undefined, 'information'),
-  tenantCreate: (body) => mutate('post', '/payments/tenant', body, 'payment'),
+  tenantCreate: (body, key) => saveMoney(key, 'post', '/payments/tenant', body, 'payment'),
   // The optional photo of a payment.
   addProof: async (id, file) => upload(`/payments/${id}/proof`, 'PROOF', await compressImage(file)),
   proofUrl: (id) => `${apiClient.defaults.baseURL}/payments/${id}/proof`,
@@ -182,9 +191,9 @@ export const expenseApi = {
 export const advanceApi = {
   list: (params) => get('/advances', params),
   summary: (params) => get('/advances/summary', params),
-  take: (body) => mutate('post', '/advances', body),
+  take: (body, key) => saveMoney(key, 'post', '/advances', body),
   change: (id, body) => mutate('patch', `/advances/${id}`, body),
-  giveBack: (id, body) => mutate('post', `/advances/${id}/return`, body),
+  giveBack: (id, body, key) => saveMoney(key, 'post', `/advances/${id}/return`, body),
   cancel: (id, body) => mutate('post', `/advances/${id}/cancel`, body),
   mine: () => get('/me/advances'),
 }
@@ -385,13 +394,13 @@ export const financeSettingsApi = {
 export const depositApi = {
   list: (params) => getList('/deposits', params, 'deposits'),
   forTenant: (tenantId) => get(`/deposits/tenant/${tenantId}`, undefined, 'deposit'),
-  save: (tenantId, body) => mutate('put', `/deposits/tenant/${tenantId}`, body, 'deposit'),
+  save: (tenantId, body, key) => saveMoney(key, 'put', `/deposits/tenant/${tenantId}`, body, 'deposit'),
   preview: (tenantId, deductions, keepSecurity = false) =>
     get(`/deposits/tenant/${tenantId}/preview`, {
       deductions: JSON.stringify(deductions),
       ...(keepSecurity ? { keepSecurity: 'true' } : {}),
     }),
-  settle: (tenantId, body) => mutate('post', `/deposits/tenant/${tenantId}/settle`, body, 'deposit'),
+  settle: (tenantId, body, key) => saveMoney(key, 'post', `/deposits/tenant/${tenantId}/settle`, body, 'deposit'),
   adjustRequests: (params) => getList('/deposits/adjust-requests', params, 'requests'),
   approveAdjust: (id, body = {}) => mutate('post', `/deposits/adjust-requests/${id}/approve`, body),
   declineAdjust: (id, reason) => mutate('post', `/deposits/adjust-requests/${id}/decline`, { reason }, 'request'),
@@ -470,6 +479,9 @@ export const residentApi = {
   securityAdjust: () => get('/me/security-adjust'),
   applySecurityAdjust: (body = {}) => mutate('post', '/me/security-adjust', body),
   withdrawSecurityAdjust: (id) => mutate('post', `/me/security-adjust/${id}/withdraw`, {}),
+  accountDeletion: () => get('/me/account-deletion'),
+  askAccountDeletion: (body) => mutate('post', '/me/account-deletion', body),
+  withdrawAccountDeletion: () => apiClient.delete('/me/account-deletion').then((r) => pickData(unwrap(r))),
   foodMenu: () => get('/me/food-menu'),
   extension: () => get('/me/extension'),
   askExtension: (body) => mutate('post', '/me/extension', body),
@@ -559,6 +571,13 @@ export const publicGuestApi = {
   decide: (token, body) => mutate('post', `/public/approve/${token}`, body),
 }
 
+export const accountDeletionApi = {
+  list: () => getList('/account-deletions', undefined, 'requests'),
+  approve: (id, body) => mutate('post', `/account-deletions/${id}/approve`, body),
+  decline: (id, body) => mutate('post', `/account-deletions/${id}/decline`, body),
+}
+
 export const changeLogApi = {
   list: (params = {}) => getList('/change-log', params, 'changes'),
+  problems: () => getList('/change-log/problems', undefined, 'problems'),
 }

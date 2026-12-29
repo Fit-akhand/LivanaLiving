@@ -19,6 +19,7 @@ const PROTECTED = [
   [/^\/api\/enquiries\/[^/]+\/referral\//, 'give referral rewards'],
   [/^\/api\/(payroll|gateway)\b/, 'pay salaries or take payments'],
   [/^\/api\/(managers|staff)\b/, 'add or change managers and staff'],
+  [/^\/api\/account-deletions\b/, 'answer account deletion requests'],
   [/^\/api\/support\/access\b/, 'change maintenance access'],
   [/^\/api\/auth\/(me|organization)\b/, 'change profile or sign-in details'],
   [/^\/api\/documents\/[^/]+\/(countersign|sign-in-person|cancel)/, 'sign or cancel agreements'],

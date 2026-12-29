@@ -12,6 +12,7 @@ import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
+import { useSaveKey } from '../../utils/saveKey'
 import { monthLabel, todayIndia } from '../../utils/dates'
 import { ADVANCE_METHODS, person, words } from '../../utils/expenses'
 
@@ -22,8 +23,9 @@ function ReturnModal({ advance, onClose }) {
   const qc = useQueryClient()
   const [form, setForm] = useState(() => ({ amount: String(advance.balance), method: 'CASH', returnedOn: todayIndia(), note: '' }))
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const [saveKey] = useSaveKey()
   const give = useMutation({
-    mutationFn: () => advanceApi.giveBack(advance._id, { amount: Number(form.amount), method: form.method, returnedOn: form.returnedOn, ...(form.note.trim() ? { note: form.note.trim() } : {}) }),
+    mutationFn: () => advanceApi.giveBack(advance._id, { amount: Number(form.amount), method: form.method, returnedOn: form.returnedOn, ...(form.note.trim() ? { note: form.note.trim() } : {}) }, saveKey),
     onSuccess: () => { toast.success('Return recorded.'); refreshMoney(qc); onClose() },
     onError: (e) => toast.error(message(e)),
   })
