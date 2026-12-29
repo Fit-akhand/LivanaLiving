@@ -2,8 +2,8 @@
 
 - Phase 1: Ready for more residents - Done
 - Phase 2: Security still to come, and money saved only once - Done
-- Phase 3: Phone screens and even design - Working
-- Phase 4: Complaints, reminders, meals, room list, Excel import - Not started
+- Phase 3: Phone screens and even design - Done
+- Phase 4: Complaints, reminders, meals, room list, Excel import - Working
 - Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Not started
 - Phase 6: Employees, advances and salary entries - Not started
 - Phase 7: Cash with managers and End of day - Not started

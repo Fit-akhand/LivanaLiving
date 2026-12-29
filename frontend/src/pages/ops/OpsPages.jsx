@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +13,7 @@ import { usePropertyStore } from '../../store/propertyStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
+import { useKept } from '../../utils/useKept'
 
 const COMPLAINT_CATS = ['ELECTRICAL','PLUMBING','CLEANING','FURNITURE','AC','WIFI','SECURITY','MAINTENANCE','OTHER']
 const PRIORITIES = ['LOW','MEDIUM','HIGH','URGENT']
@@ -20,7 +22,7 @@ const CSTATUSES = ['OPEN','ASSIGNED','IN_PROGRESS','RESOLVED','CLOSED','CANCELLE
 export function ComplaintListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useKept('status', '')
   const query = useQuery({
     queryKey: ['complaints', { propertyId, status }],
     queryFn: () => complaintApi.list({ ...(propertyId ? { propertyId } : {}), ...(status ? { status } : {}) }),
@@ -29,7 +31,7 @@ export function ComplaintListPage() {
     <div>
       <PageHeader
         title="Complaints"
-        actions={<Link to="/complaints/new"><Button>New complaint</Button></Link>}
+        actions={<Link to="/complaints/new"><Button><Plus size={16} aria-hidden="true" /> New complaint</Button></Link>}
       />
       <FilterPills
         className="mb-4"
@@ -181,6 +183,9 @@ export function ComplaintDetailPage() {
   )
 }
 
+const AUDIENCE = { ALL_TENANTS: 'All residents', PROPERTY_TENANTS: 'Residents of the property', SPECIFIC_TENANT: 'One resident', STAFF: 'Staff', MANAGERS: 'Managers' }
+const words = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
+
 export function AnnouncementListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
@@ -192,7 +197,7 @@ export function AnnouncementListPage() {
     <div>
       <PageHeader
         title="Announcements"
-        actions={can(user, PERMISSIONS.SEND_ANNOUNCEMENT) ? <Link to="/announcements/new"><Button>New announcement</Button></Link> : null}
+        actions={can(user, PERMISSIONS.SEND_ANNOUNCEMENT) ? <Link to="/announcements/new"><Button><Plus size={16} aria-hidden="true" /> New announcement</Button></Link> : null}
       />
       <DataTable
         loading={query.isLoading}
@@ -202,8 +207,8 @@ export function AnnouncementListPage() {
         emptyTitle="No announcements"
         columns={[
           { key: 'title', header: 'Title' },
-          { key: 'type', header: 'Type' },
-          { key: 'audience', header: 'Audience' },
+          { key: 'type', header: 'Type', render: (a) => words(a.type) },
+          { key: 'audience', header: 'Audience', render: (a) => AUDIENCE[a.audience] || words(a.audience) },
           { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
           { key: 'createdAt', header: 'Created', render: (a) => formatDate(a.createdAt) },
         ]}
@@ -263,12 +268,12 @@ export function AnnouncementFormPage() {
           <Field label="Message"><Textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></Field>
           <Field label="Type">
             <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-              {['GENERAL','MAINTENANCE','PAYMENT','FOOD','RULES','EMERGENCY','EVENT','OTHER'].map((t) => <option key={t}>{t}</option>)}
+              {['GENERAL','MAINTENANCE','PAYMENT','FOOD','RULES','EMERGENCY','EVENT','OTHER'].map((t) => <option key={t} value={t}>{words(t)}</option>)}
             </Select>
           </Field>
           <Field label="Audience">
             <Select value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value })}>
-              {['ALL_TENANTS','PROPERTY_TENANTS','SPECIFIC_TENANT','STAFF','MANAGERS'].map((t) => <option key={t}>{t}</option>)}
+              {['ALL_TENANTS','PROPERTY_TENANTS','SPECIFIC_TENANT','STAFF','MANAGERS'].map((t) => <option key={t} value={t}>{AUDIENCE[t]}</option>)}
             </Select>
           </Field>
           {form.audience === 'SPECIFIC_TENANT' ? (
@@ -315,7 +320,7 @@ export function AnnouncementDetailPage() {
       <Card className="p-6">
         <div className="flex gap-2"><StatusBadge status={a?.status} /><StatusBadge status={a?.priority} /></div>
         <p className="mt-4 whitespace-pre-wrap text-ink-800">{a?.message}</p>
-        <p className="mt-4 text-sm text-ink-400">{a?.audience} · {formatDateTime(a?.createdAt)}</p>
+        <p className="mt-4 text-sm text-ink-400">{AUDIENCE[a?.audience] || ''} · {formatDateTime(a?.createdAt)}</p>
       </Card>
       <ConfirmDialog open={del} title="Delete announcement?" description="This removes the announcement." danger onClose={() => setDel(false)} onConfirm={() => announcementApi.remove(announcementId).then(() => toast.success('Deleted.'))} />
     </div>
@@ -323,7 +328,7 @@ export function AnnouncementDetailPage() {
 }
 
 export function NotificationPage() {
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useKept('filter', '')
   const query = useQuery({
     queryKey: ['notifications', filter],
     queryFn: () => notificationApi.list(filter ? { isRead: filter } : {}),

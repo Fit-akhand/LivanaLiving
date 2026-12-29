@@ -36,7 +36,7 @@ function FacilityEditor({ value, onChange, presets }) {
     setCustom('')
   }
   const own = value.filter((v) => !presets.some((p) => p.toLowerCase() === v.toLowerCase()))
-  const chip = (on) => `inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition ${on ? 'border-brand bg-brand text-white' : 'border-line text-ink-700 hover:border-brand'}`
+  const chip = (on) => `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition ${on ? 'border-brand bg-brand text-white' : 'border-line text-ink-700 hover:border-brand'}`
 
   return (
     <div className="grid gap-3">

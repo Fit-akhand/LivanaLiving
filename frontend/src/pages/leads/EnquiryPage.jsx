@@ -17,6 +17,7 @@ import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../.
 import { asArray } from '../../utils/collections'
 import { todayIndia } from '../../utils/dates'
 import { DateInput } from '../../components/ui/DateInput'
+import { useKept } from '../../utils/useKept'
 
 const STATUS = { NEW: 'New', CONTACTED: 'Contacted', VISIT_SCHEDULED: 'Visit planned', VISITED: 'Visited', BOOKED: 'Booked', CONVERTED: 'Moved in', LOST: 'Not joining' }
 // Booked and moved in happen through the booking, not by hand.
@@ -238,8 +239,8 @@ export function EnquiryPage() {
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [tab, setTab] = useState('OPEN')
-  const [search, setSearch] = useState('')
+  const [tab, setTab] = useKept('tab', 'OPEN')
+  const [search, setSearch] = useKept('search', '')
   const [addOpen, setAddOpen] = useState(false)
   const [openId, setOpenId] = useState(null)
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list, retry: false })

@@ -15,6 +15,7 @@ import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { cx, formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { useKept } from '../../utils/useKept'
 
 // One colour per bed state. Occupied is quiet slate and vacant glows royal blue, so free beds stand out immediately.
 export const BED_STATES = {
@@ -279,7 +280,7 @@ export function RoomMap({ propertyId }) {
   const query = useQuery({ queryKey: ['room-map', propertyId], queryFn: () => roomApi.map(propertyId ? { propertyId } : {}), refetchOnMount: 'always' })
   const [only, setOnly] = useState(null)
   const [floorOnly, setFloorOnly] = useState(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('map-search', '')
   const [tip, setTip] = useState(null)
   const [selection, setSelection] = useState(null)
   // The forms: { type: 'FLOOR' } | { type: 'ROOM', property, floor } | { type: 'BED' | 'EDIT', room } | { type: 'RESIDENT', property, room, bed }
@@ -314,13 +315,13 @@ export function RoomMap({ propertyId }) {
     <div className="grid gap-5">
       {addable.length ? <div className="flex justify-end"><Button onClick={() => setAdding({ type: 'FLOOR' })}><Plus size={16} /> Add floor</Button></div> : null}
       <Card className="grid gap-3.5 p-4">
-        <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:shrink-0" role="group" aria-label="Show beds by status">
+        <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:grow" role="group" aria-label="Show beds by status">
           <button
             type="button"
             aria-pressed={!only}
             onClick={() => setOnly(null)}
             className={cx(
-              'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm',
+              'min-h-11 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition sm:text-sm',
               !only ? 'border-brand bg-brand text-white shadow-sm' : 'border-line bg-paper/50 text-ink-600 hover:border-ink-300 hover:text-ink-950'
             )}
           >
@@ -333,7 +334,7 @@ export function RoomMap({ propertyId }) {
               aria-pressed={only === state}
               onClick={() => setOnly(only === state ? null : state)}
               className={cx(
-                'flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition sm:text-sm',
+                'flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium transition sm:text-sm',
                 only === state ? 'border-brand bg-brand-soft font-semibold text-brand shadow-sm' : 'border-line bg-paper/50 text-ink-700 hover:border-ink-300 hover:text-ink-950'
               )}
             >
@@ -344,13 +345,13 @@ export function RoomMap({ propertyId }) {
           ))}
         </div>
         {allFloors.length > 1 ? (
-          <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:shrink-0" role="group" aria-label="Show one floor">
+          <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:grow" role="group" aria-label="Show one floor">
             <button
               type="button"
               aria-pressed={floorOnly === null}
               onClick={() => setFloorOnly(null)}
               className={cx(
-                'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                'min-h-11 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition',
                 floorOnly === null ? 'border-ink-950 bg-ink-950 text-paper' : 'border-line text-ink-600 hover:border-ink-300'
               )}
             >
@@ -363,7 +364,7 @@ export function RoomMap({ propertyId }) {
                 aria-pressed={floorOnly === f}
                 onClick={() => setFloorOnly(floorOnly === f ? null : f)}
                 className={cx(
-                  'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                  'min-h-11 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition',
                   floorOnly === f ? 'border-ink-950 bg-ink-950 text-paper' : 'border-line text-ink-600 hover:border-ink-300'
                 )}
               >

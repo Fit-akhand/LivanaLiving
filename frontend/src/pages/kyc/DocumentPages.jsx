@@ -14,12 +14,13 @@ import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { toast } from '../../store/toastStore'
 import { formatDate, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { useKept } from '../../utils/useKept'
 
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 
 export function DocumentListPage() {
   const user = useAuthStore((s) => s.user)
-  const [tab, setTab] = useState('WAITING')
+  const [tab, setTab] = useKept('tab', 'WAITING')
   const summary = useQuery({ queryKey: ['documents', 'summary'], queryFn: documentApi.summary })
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
   const docs = useQuery({ queryKey: ['documents', { status: tab, propertyId }], queryFn: () => documentApi.list({ ...(tab === 'ALL' ? {} : { status: tab }), ...(propertyId ? { propertyId } : {}) }) })
@@ -160,7 +161,7 @@ function TemplateEditor({ kind }) {
         <div>
           <p className="mb-2 text-xs text-ink-600">Tap to insert a detail that is filled in for each resident:</p>
           <div className="flex flex-wrap gap-1.5">
-            {query.data.placeholders.map(([name, label]) => <button key={name} type="button" onClick={() => insert(name)} className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-700 hover:border-brand">{label}</button>)}
+            {query.data.placeholders.map(([name, label]) => <button key={name} type="button" onClick={() => insert(name)} className="min-h-11 rounded-full border border-line px-3.5 text-[13px] text-ink-700 hover:border-brand">{label}</button>)}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -177,7 +178,7 @@ function TemplateEditor({ kind }) {
 }
 
 export function TemplatePage() {
-  const [tab, setTab] = useState('AGREEMENT')
+  const [tab, setTab] = useKept('tab', 'AGREEMENT')
   return (
     <div>
       <PageHeader title="Document wording" description="Your agreement and house rules. Documents already sent keep the wording they were made with." />

@@ -345,3 +345,30 @@ html[data-theme="dark"] .hero-gradient {
   .printable, .printable * { color: #000 !important; border-color: #bbb !important; }
   .printable { border: 0 !important; padding: 0 !important; }
 }
+
+/* Save buttons stay in reach: the last row (or button) of a long form sticks to the bottom of the sheet, and on
+   a phone to the bottom of the page, just above the bar. */
+.sheet-body form > div:last-child:has(> button[type="submit"]) {
+  position: sticky;
+  bottom: -1.25rem;
+  z-index: 5;
+  margin: 0 -1.25rem -1.25rem;
+  padding: .75rem 1.25rem;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-paper);
+}
+.sheet-body form > button[type="submit"]:last-child:not(:disabled) { position: sticky; bottom: 0; z-index: 5; }
+@media (max-width: 1023px) {
+  main form > div:last-child:has(> button[type="submit"]),
+  main form > button[type="submit"]:last-child:not(:disabled) {
+    position: sticky;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    z-index: 5;
+  }
+  main form > div:last-child:has(> button[type="submit"]) {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    padding: .625rem 0;
+    background: var(--color-card);
+  }
+  html[data-theme="dark"] main form > div:last-child:has(> button[type="submit"]) { background: #0f1729; }
+}

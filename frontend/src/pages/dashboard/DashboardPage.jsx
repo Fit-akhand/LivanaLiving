@@ -174,7 +174,7 @@ export function DashboardPage() {
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#d7defa]/80">{collection ? `Rent collected · ${monthLabel(period.month)}` : `${name} at a glance`}</p>
               <p className="mt-1 font-display text-4xl font-semibold tabular text-white">{collection ? formatINR(collection.total) : beds ? `${beds.occupancy}%` : formatINR(dues?.total || 0)}</p>
             </div>
-            {may(PERMISSIONS.COLLECT_RENT) ? <button type="button" onClick={() => setCollecting(true)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-navy-900 shadow-[0_4px_14px_rgba(0,0,0,.22)] transition active:scale-95"><Plus size={16} aria-hidden="true" /> Collect</button> : null}
+            {may(PERMISSIONS.COLLECT_RENT) ? <button type="button" onClick={() => setCollecting(true)} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-navy-900 shadow-[0_4px_14px_rgba(0,0,0,.22)] transition active:scale-95"><Plus size={16} aria-hidden="true" /> Collect</button> : null}
           </div>
           <dl className="relative mt-4 grid grid-cols-3 gap-2 border-t border-white/12 pt-3">
             {[

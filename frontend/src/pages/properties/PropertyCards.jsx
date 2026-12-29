@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, BedDouble, Building2, DoorOpen, IndianRupee, MapPin, MessageSquareWarning, Pencil, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, BedDouble, Building2, DoorOpen, IndianRupee, MapPin, MessageSquareWarning, Pencil, Users, Wallet, Plus } from 'lucide-react'
 import { employeeApi, propertyApi, tenantApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Input, PageHeader, StatusBadge, TableSkeleton, Tabs } from '../../components/ui'
 import { Avatar, Bar, CardGrid, ContactButtons, Figure, ProfileCard } from '../../components/cards/ProfileCard'
@@ -15,6 +15,7 @@ import { can } from '../../config/authz'
 import { PERMISSIONS, ROLES } from '../../config/permissions'
 import { formatDate, formatINR } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { useKept } from '../../utils/useKept'
 
 const TYPE = { PG: 'PG', HOSTEL: 'Hostel', HOTEL: 'Hotel', FLAT: 'Flat', OTHER: 'Other' }
 const useCards = () => useQuery({ queryKey: ['properties', 'cards'], queryFn: propertyApi.cards, refetchOnMount: 'always' })
@@ -22,14 +23,14 @@ const isOwner = (user) => [ROLES.BUSINESS_OWNER, ROLES.LANDLORD].includes(user?.
 
 export function PropertyListPage() {
   const user = useAuthStore((s) => s.user)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('search', '')
   const query = useCards()
   const q = search.trim().toLowerCase()
   const rows = asArray(query.data).filter((p) => !q || [p.name, p.city, p.address, p.type].join(' ').toLowerCase().includes(q))
 
   return (
     <div>
-      <PageHeader title="Properties" description="Your hostels and PGs. Open one to see its rooms, residents and team." actions={isOwner(user) ? <Link to="/properties/new"><Button>Add property</Button></Link> : null} />
+      <PageHeader title="Properties" description="Your hostels and PGs. Open one to see its rooms, residents and team." actions={isOwner(user) ? <Link to="/properties/new"><Button><Plus size={16} aria-hidden="true" /> Add property</Button></Link> : null} />
       <div className="mb-4 max-w-sm"><Input type="search" placeholder="Search name or city…" aria-label="Search properties" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       {query.isLoading ? <TableSkeleton rows={4} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
@@ -123,7 +124,7 @@ export function PropertyDetailPage() {
             <ul className="grid gap-3">{p.managers.map((m) => (
               <li key={m._id} className="flex flex-wrap items-center gap-3">
                 <Avatar name={m.name} className="!h-12 !w-12 !text-sm" />
-                <div className="min-w-0 flex-1">{isOwner(user) ? <Link to={`/managers/${m._id}`} className="font-semibold text-ink-950 hover:text-brand">{m.name}</Link> : <p className="font-semibold text-ink-950">{m.name}</p>}<p className="text-sm text-ink-600">{m.phone}</p></div>
+                <div className="min-w-0 flex-1 basis-40">{isOwner(user) ? <Link to={`/managers/${m._id}`} className="font-semibold text-ink-950 hover:text-brand">{m.name}</Link> : <p className="font-semibold text-ink-950">{m.name}</p>}<p className="text-sm text-ink-600">{m.phone}</p></div>
                 <ContactButtons phone={m.phone} />
               </li>
             ))}</ul>

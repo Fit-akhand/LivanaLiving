@@ -50,7 +50,7 @@ function Cell({ day, meal, value, editable, onChange }) {
 
 function Time({ meal, timings, editable, onTime }) {
   if (editable) {
-    return <input value={timings?.[meal.id] || ''} maxLength={40} aria-label={`${meal.label} time`} placeholder="Add time" onChange={(e) => onTime(meal.id, e.target.value)} className="mt-1 w-full rounded-md border border-white/40 bg-white/10 px-2 py-1 text-center text-xs font-medium text-white placeholder:text-white/70" />
+    return <input value={timings?.[meal.id] || ''} maxLength={40} aria-label={`${meal.label} time`} placeholder="Add time" onChange={(e) => onTime(meal.id, e.target.value)} className="mt-1 h-11 w-full rounded-md border border-white/40 bg-white/10 px-2 text-center text-xs font-medium text-white placeholder:text-white/70" />
   }
   return timings?.[meal.id] ? <span className="mt-0.5 block text-[11px] font-medium normal-case tracking-normal text-white/80">{timings[meal.id]}</span> : null
 }
@@ -126,7 +126,7 @@ export function MenuPoster({ meals, grid, timings, note, today, propertyName, ed
 
       {editable ? (
         <div className="px-4 pb-5 sm:px-6">
-          <input value={note || ''} maxLength={300} aria-label="Note for residents" placeholder="Note for residents, e.g. Special dinner on Sunday" onChange={(e) => onNote(e.target.value)} className="w-full rounded-lg border border-dashed border-[#d9c792] bg-white/70 px-3 py-2 text-center text-sm text-[#17213f] placeholder:text-[#8b8f9e]" />
+          <input value={note || ''} maxLength={300} aria-label="Note for residents" placeholder="Note for residents, e.g. Special dinner on Sunday" onChange={(e) => onNote(e.target.value)} className="h-11 w-full rounded-lg border border-dashed border-[#d9c792] bg-white/70 px-3 py-2 text-center text-sm text-[#17213f] placeholder:text-[#8b8f9e]" />
         </div>
       ) : note ? <p className="mx-4 mb-5 rounded-lg bg-[#f6eed9] px-3 py-2 text-center text-sm font-semibold text-[#1e3a8a] sm:mx-6">{note}</p> : null}
     </article>

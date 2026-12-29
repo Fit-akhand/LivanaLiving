@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../../utils/format'
+import { useSheetBack } from '../../utils/sheetBack'
 import { Button } from '../ui'
 
 export function Modal({ open, title, children, onClose, footer, wide }) {
+  useSheetBack(open, onClose)
   useEffect(() => {
     if (!open) return undefined
 
@@ -60,7 +62,7 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
           <span className="h-1.5 w-10 rounded-full bg-ink-300" />
         </div>
 
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-6 py-4 sm:py-5">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-3 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-ink-950">
               {title}
@@ -69,7 +71,7 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
 
           <button
             type="button"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-ink-50 text-lg leading-none text-ink-400 transition-all hover:border-ink-200 hover:bg-card hover:text-ink-950 active:scale-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/10"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-ink-50 text-lg leading-none text-ink-400 transition-all hover:border-ink-200 hover:bg-card hover:text-ink-950 active:scale-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/10"
             onClick={onClose}
             aria-label="Close"
           >
@@ -77,15 +79,16 @@ export function Modal({ open, title, children, onClose, footer, wide }) {
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 sm:py-6">
+        <div className="sheet-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
           {children}
-
-          {footer ? (
-            <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:mt-7 sm:flex-row sm:justify-end sm:pt-5">
-              {footer}
-            </div>
-          ) : null}
         </div>
+
+        {/* The buttons stay in reach while the form scrolls. */}
+        {footer ? (
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3 max-sm:[&>button]:flex-1 sm:px-6">
+            {footer}
+          </div>
+        ) : null}
       </div>
     </div>,
     document.body

@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { StepActions, StepProgress } from '../../components/ui/Steps'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -17,6 +18,7 @@ import { formatDate, formatDateTime, formatINR, nameOf, toInputDate } from '../.
 import { monthLabel, todayIndia } from '../../utils/dates'
 import { ALL_EXPENSE_CATEGORIES, categoryLabel, EXPENSE_CATEGORIES, MONEY_METHODS, person, words } from '../../utils/expenses'
 import { DateInput } from '../../components/ui/DateInput'
+import { useKept } from '../../utils/useKept'
 
 const message = (error) => error.errors?.[0]?.message || error.message
 
@@ -71,8 +73,8 @@ function DailyExpenses({ propertyId, category }) {
 export function ExpenseListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [category, setCategory] = useState('')
-  const [view, setView] = useState('DAILY')
+  const [category, setCategory] = useKept('category', '')
+  const [view, setView] = useKept('view', 'DAILY')
   const query = useQuery({
     enabled: view === 'ALL',
     queryKey: ['expenses', { propertyId, category }],
@@ -82,7 +84,7 @@ export function ExpenseListPage() {
     <div>
       <PageHeader
         title="Expenses"
-        actions={can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new"><Button>Record expense</Button></Link> : null}
+        actions={can(user, PERMISSIONS.ADD_EXPENSES) ? <Link to="/expenses/new"><Button><Plus size={16} aria-hidden="true" /> Record expense</Button></Link> : null}
       />
       <div className="mb-4"><Tabs value={view} onChange={setView} tabs={[{ id: 'DAILY', label: 'Day by day' }, { id: 'SUMMARY', label: 'Summary' }, { id: 'ALL', label: 'All entries' }]} /></div>
       <Select className="mb-4 max-w-xs" aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>

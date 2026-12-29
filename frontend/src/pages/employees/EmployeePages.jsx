@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,6 +17,7 @@ import { useAuthStore } from '../../store/authStore'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { DateInput } from '../../components/ui/DateInput'
+import { useKept } from '../../utils/useKept'
 
 const DESIGNATIONS = ['Cook', 'Cleaner', 'Security guard', 'Warden', 'Manager', 'Electrician', 'Plumber', 'Driver', 'Helper']
 // Adding employees, salaries and advances: the owner, or a manager the owner allowed (checked per property by the server).
@@ -38,7 +40,7 @@ function usePropertyChoice() {
 export function EmployeeListPage() {
   const user = useAuthStore((s) => s.user)
   const current = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('ACTIVE')
+  const [status, setStatus] = useKept('status', 'ACTIVE')
   const query = useQuery({
     queryKey: ['employees', { current, status }],
     queryFn: () => employeeApi.list({ status, ...(current ? { propertyId: current } : {}) }),
@@ -50,7 +52,7 @@ export function EmployeeListPage() {
       <PageHeader
         title="Employees"
         description="Cooks, guards, cleaners and everyone else on your payroll. They do not need to sign in. To let someone use the app, add them as a manager."
-        actions={showPay ? <Link to="/employees/new"><Button>Add employee</Button></Link> : null}
+        actions={showPay ? <Link to="/employees/new"><Button><Plus size={16} aria-hidden="true" /> Add employee</Button></Link> : null}
       />
       <div className="mb-4 max-w-xs">
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -385,7 +387,7 @@ export function AttendancePage() {
                   title={label}
                   aria-pressed={marks[r.employeeId] === s}
                   onClick={() => setMarks({ ...marks, [r.employeeId]: marks[r.employeeId] === s ? null : s })}
-                  className={`h-9 w-9 rounded-lg border text-sm font-semibold transition ${marks[r.employeeId] === s ? `${STATUS_TONE[s]} border-current` : 'border-line text-ink-400 hover:border-ink-300'}`}
+                  className={`h-11 w-11 rounded-lg border text-sm font-semibold transition ${marks[r.employeeId] === s ? `${STATUS_TONE[s]} border-current` : 'border-line text-ink-400 hover:border-ink-300'}`}
                 >
                   {short}
                 </button>

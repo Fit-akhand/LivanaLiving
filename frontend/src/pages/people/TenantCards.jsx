@@ -4,6 +4,7 @@ import { BedDouble, MessageCircle, Phone } from 'lucide-react'
 import { kycApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, StatusBadge, TableSkeleton } from '../../components/ui'
 import { formatDate, formatINR, nameOf } from '../../utils/format'
+import { useKept } from '../../utils/useKept'
 
 const PAGE = 24
 const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
@@ -66,7 +67,7 @@ function TenantCard({ tenant: t }) {
 }
 
 export function TenantCards({ query, rows, emptyAction }) {
-  const [shown, setShown] = useState(PAGE)
+  const [shown, setShown] = useKept('shown', PAGE)
   if (query.isLoading) return <TableSkeleton rows={6} />
   if (query.isError) return <ErrorState message={query.error.message} onRetry={query.refetch} />
   if (!rows.length) return <EmptyState title="No tenants found" description="Residents appear here when they move in from a booking." action={emptyAction} />

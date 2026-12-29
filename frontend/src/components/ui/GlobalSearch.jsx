@@ -13,7 +13,8 @@ import { cx } from '../../utils/format'
 const ICONS = { Tenants: Users, Rooms: BedDouble, Properties: Building2, Pages: FileText }
 const norm = (v) => String(v ?? '').toLowerCase()
 
-export function GlobalSearch() {
+// In the header on a computer; in a sheet on a phone (`inSheet`), where the results fill the sheet.
+export function GlobalSearch({ inSheet = false, onDone }) {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
@@ -88,6 +89,7 @@ export function GlobalSearch() {
     setOpen(false)
     setValue('')
     input.current?.blur()
+    onDone?.()
     navigate(item.to)
   }
 
@@ -100,22 +102,23 @@ export function GlobalSearch() {
 
   let index = -1
   return (
-    <div ref={box} className="relative hidden min-w-0 flex-1 md:block">
-      <Search size={17} strokeWidth={1.8} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+    <div ref={box} className={inSheet ? 'relative min-h-[45vh]' : 'relative hidden min-w-0 flex-1 md:block'}>
+      <Search size={17} strokeWidth={1.8} className="pointer-events-none absolute left-3.5 top-[22px] -translate-y-1/2 text-ink-400" />
       <input
+        autoFocus={inSheet}
         ref={input}
         value={value}
         onChange={(e) => { setValue(e.target.value); setOpen(true) }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="h-10 w-full max-w-xl rounded-xl border border-line bg-ink-50 pl-10 pr-14 text-sm text-ink-950 outline-none transition-all duration-150 placeholder:text-ink-400 focus:bg-card focus:ring-4 focus:ring-brand/10"
-        placeholder="Search tenants, rooms, properties, pages…"
+        className="h-11 w-full max-w-xl rounded-xl border border-line bg-ink-50 pl-10 pr-4 text-[15px] text-ink-950 outline-none transition-all duration-150 placeholder:text-ink-400 focus:bg-card focus:ring-4 focus:ring-brand/10"
+        placeholder={inSheet ? 'Name, phone, room or page' : 'Search tenants, rooms, properties, pages…'}
         aria-label="Search"
         autoComplete="off"
       />
       {open && value.trim() ? (
-        <div className="glass-strong absolute left-0 top-12 z-40 w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_24px_60px_rgba(15,23,42,.25)]">
-          <div className="max-h-[60vh] overflow-y-auto p-2">
+        <div className={inSheet ? 'mt-3' : 'glass-strong absolute left-0 top-12 z-40 w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_24px_60px_rgba(15,23,42,.25)]'}>
+          <div className={inSheet ? '' : 'max-h-[60vh] overflow-y-auto p-2'}>
             {groups.map((g) => {
               const Icon = ICONS[g.label] || FileText
               return (
@@ -130,7 +133,7 @@ export function GlobalSearch() {
                         type="button"
                         onMouseEnter={() => setActive(i)}
                         onClick={() => go(item)}
-                        className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition', i === active ? 'bg-brand-soft text-ink-950' : 'text-ink-800 hover:bg-ink-50')}
+                        className={cx('flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition', i === active ? 'bg-brand-soft text-ink-950' : 'text-ink-800 hover:bg-ink-50')}
                       >
                         <Icon size={16} className="shrink-0 text-ink-400" />
                         <span className="min-w-0 flex-1 truncate font-medium">{item.title}</span>

@@ -8,12 +8,13 @@ import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, Tabl
 import { usePropertyStore } from '../../store/propertyStore'
 import { formatDate, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
+import { useKept } from '../../utils/useKept'
 
 const GROUPS = { NEXT_MONTH: 'Ending next month', THIS_MONTH: 'Ending this month', ENDED: 'Already ended' }
 
 export function AgreementsEndingPage() {
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [tab, setTab] = useState('NEXT_MONTH')
+  const [tab, setTab] = useKept('tab', 'NEXT_MONTH')
   const [renewing, setRenewing] = useState(null)
   const query = useQuery({ queryKey: ['agreements-ending', propertyId], queryFn: () => agreementApi.ending(propertyId ? { propertyId } : {}) })
   const counts = query.data?.counts || {}

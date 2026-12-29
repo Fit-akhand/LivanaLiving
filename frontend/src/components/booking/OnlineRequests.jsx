@@ -80,7 +80,7 @@ export function OnlineRequests({ propertyId }) {
   const refresh = () => ['reservations', 'bookings', 'bed-options'].forEach((key) => qc.invalidateQueries({ queryKey: [key] }))
   if (query.isError || (status === 'WAITING' && !rows.length && !approved)) {
     return status === 'WAITING' && !query.isError && query.data
-      ? <p className="mb-4 text-sm text-ink-600">No online reservation is waiting. <button type="button" className="font-semibold text-brand hover:underline" onClick={() => setStatus('ALL')}>See earlier ones</button></p>
+      ? <p className="mb-4 text-sm text-ink-600">No online reservation is waiting. <button type="button" className="min-h-11 font-semibold text-brand hover:underline" onClick={() => setStatus('ALL')}>See earlier ones</button></p>
       : null
   }
 
@@ -88,7 +88,7 @@ export function OnlineRequests({ propertyId }) {
     <Card className="mb-5 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold text-ink-950">Online reservations{status === 'WAITING' ? ` to check (${rows.length})` : ''}</h2>
-        <button type="button" className="py-1 text-sm font-semibold text-brand hover:underline" onClick={() => setStatus(status === 'WAITING' ? 'ALL' : 'WAITING')}>{status === 'WAITING' ? 'See earlier ones' : 'Show only waiting'}</button>
+        <button type="button" className="min-h-11 text-sm font-semibold text-brand hover:underline" onClick={() => setStatus(status === 'WAITING' ? 'ALL' : 'WAITING')}>{status === 'WAITING' ? 'See earlier ones' : 'Show only waiting'}</button>
       </div>
       {approved ? <p className="mt-2 text-sm text-success" role="status">Bed held. <Link to={`/bookings/${approved}`} className="font-semibold underline">Open the booking</Link></p> : null}
       <ul className="mt-1 divide-y divide-line">

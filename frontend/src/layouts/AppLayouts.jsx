@@ -11,6 +11,7 @@ import {
   Outlet,
   useLocation,
   useNavigate,
+  useNavigationType,
 } from 'react-router-dom'
 
 import {
@@ -43,10 +44,9 @@ import {
   Users,
   UtensilsCrossed,
   WalletCards,
-  X,
 } from 'lucide-react'
 
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { useAuthStore } from '../store/authStore'
@@ -66,6 +66,8 @@ import { ContactsModal } from '../components/tenant/ContactsModal'
 import { asArray, asNumber } from '../utils/collections'
 import { Button } from '../components/ui'
 import { Modal } from '../components/modals/Modal'
+import { ActionTiles } from '../components/dashboard/parts'
+import { useSheetBack } from '../utils/sheetBack'
 import { InstallTip } from '../components/ui/InstallTip'
 import { can } from '../config/authz'
 import { PERMISSIONS } from '../config/permissions'
@@ -87,7 +89,7 @@ const LazyCollectRent = lazy(() =>
 function navClass(active) {
   return [
     'group relative flex items-center gap-3',
-    'rounded-xl px-3 py-2.5',
+    'min-h-11 rounded-xl px-3',
     'text-[13px] font-semibold',
     'transition-all duration-150 ease-out active:scale-[0.98]',
     active
@@ -157,6 +159,8 @@ function NavIcon({ item }) {
    NOTIFICATIONS
 ========================================================= */
 
+const HEADER_BUTTON = 'grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-card text-ink-600 transition hover:bg-ink-50 hover:text-ink-950'
+
 function NotificationButton({ to, count }) {
   const numericCount = asNumber(count)
 
@@ -164,7 +168,7 @@ function NotificationButton({ to, count }) {
     <Link
       to={to}
       className={[
-        'relative flex h-10 w-10 items-center justify-center',
+        'relative flex h-11 w-11 items-center justify-center',
         'rounded-xl border border-line bg-card',
         'text-ink-600',
         'shadow-[0_1px_2px_rgba(0,0,0,.02)]',
@@ -257,7 +261,7 @@ function PropertySelector({
           disabled={loading}
           aria-label="Current property"
           className={[
-            'h-10 w-full appearance-none',
+            'h-11 w-full appearance-none',
             'rounded-xl border border-line',
             'bg-ink-50',
             'pl-10 pr-9',
@@ -337,7 +341,7 @@ function NavGroup({ group, children }) {
 
   return (
     <div className="mt-1 border-t border-line pt-1 pb-1">
-      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500 hover:text-ink-950">
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500 hover:text-ink-950">
         {group.label}
         <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
       </button>
@@ -403,10 +407,34 @@ function useScrolled(threshold = 8) {
   return scrolled
 }
 
+// How far down each visited page was, so that Back returns to the same place in a list.
+const places = new Map()
+
 function PageView({ children }) {
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
+  const type = useNavigationType()
+  const shown = useRef(null)
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' })
+    const keep = () => { if (shown.current === key && !document.querySelector('[role="dialog"]')) places.set(key, window.scrollY) }
+    window.addEventListener('scroll', keep, { passive: true })
+    return () => window.removeEventListener('scroll', keep)
+  }, [key])
+  useEffect(() => {
+    const target = type === 'POP' ? places.get(key) || 0 : 0
+    window.scrollTo({ top: target, behavior: 'auto' })
+    if (!target) { shown.current = key; return undefined }
+    // The list may still be loading: try again until the page is long enough, or the person scrolls.
+    shown.current = null
+    const stop = () => { clearInterval(timer); shown.current = key }
+    const until = Date.now() + 3000
+    const timer = setInterval(() => {
+      window.scrollTo({ top: target, behavior: 'auto' })
+      if (Math.abs(window.scrollY - target) < 2 || Date.now() > until) stop()
+    }, 60)
+    for (const event of ['wheel', 'touchstart', 'keydown']) window.addEventListener(event, stop, { once: true, passive: true })
+    return () => { clearInterval(timer); for (const event of ['wheel', 'touchstart', 'keydown']) window.removeEventListener(event, stop) }
+  // Only when another page opens: a filter in the address must not move the page.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
   return (
     <div key={pathname} className="page-enter">
@@ -482,93 +510,21 @@ function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
 }
 
 // What the "+" offers, among the things this person may do.
-function QuickSheet({ open, onClose, onCollect, user }) {
+function QuickSheet({ open, onClose, onCollect, onSearch, user }) {
   if (!open) return null
-  const all = [
-    {
-      key: 'collect',
-      onClick: () => { onClose(); onCollect?.() },
-      label: 'Collect rent',
-      hint: 'Cash or UPI receipt',
-      Icon: IndianRupee,
-      tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-      ok: can(user, PERMISSIONS.COLLECT_RENT),
-    },
-    {
-      key: 'booking',
-      to: '/bookings/new',
-      label: 'New booking',
-      hint: 'Hold or book a bed',
-      Icon: CalendarDays,
-      tone: 'bg-brand-soft text-brand',
-      ok: can(user, PERMISSIONS.MANAGE_BOOKINGS),
-    },
-    {
-      key: 'expense',
-      to: '/expenses/new',
-      label: 'Add expense',
-      hint: 'Record property spend',
-      Icon: Receipt,
-      tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
-      ok: can(user, PERMISSIONS.ADD_EXPENSES),
-    },
-    {
-      key: 'dues',
-      to: can(user, PERMISSIONS.VIEW_DUES) ? '/rent' : '/payments',
-      label: 'Rent & dues',
-      hint: 'Check pending bills',
-      Icon: CreditCard,
-      tone: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-      ok: can(user, PERMISSIONS.VIEW_DUES) || can(user, PERMISSIONS.VIEW_PAYMENTS),
-    },
-    {
-      key: 'rooms',
-      to: '/rooms',
-      label: 'Room map',
-      hint: 'Vacant & occupied beds',
-      Icon: BedDouble,
-      tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
-      ok: can(user, PERMISSIONS.VIEW_ROOMS),
-    },
-    {
-      key: 'enquiries',
-      to: '/enquiries',
-      label: 'Enquiries',
-      hint: 'Follow up leads',
-      Icon: PhoneCall,
-      tone: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
-      ok: can(user, PERMISSIONS.MANAGE_BOOKINGS),
-    },
-  ].filter((item) => item.ok)
-  return (
-    <Modal open title="Quick actions" onClose={onClose}>
-      {all.length ? (
-        <ul className="grid grid-cols-2 gap-3">
-          {all.map(({ key, to, onClick, label, hint, Icon, tone }) => {
-            const tile = (
-              <>
-                <span className={`grid h-11 w-11 place-items-center rounded-2xl ${tone}`}>
-                  <Icon size={21} aria-hidden="true" />
-                </span>
-                <span className="mt-0.5 text-sm font-semibold text-ink-950">{label}</span>
-                {hint ? <span className="text-[11px] leading-tight text-ink-500">{hint}</span> : null}
-              </>
-            )
-            const cls = 'flex h-full min-h-[108px] w-full flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-paper/40 p-3 text-center transition active:scale-[0.98] hover:border-brand/50 hover:bg-brand-soft/30'
-            return (
-              <li key={key}>
-                {onClick ? (
-                  <button type="button" onClick={onClick} className={cls}>{tile}</button>
-                ) : (
-                  <Link to={to} onClick={onClose} className={cls}>{tile}</Link>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      ) : <p className="text-sm text-ink-600">There is nothing to add from here for your role.</p>}
-    </Modal>
-  )
+  const may = (permission) => can(user, permission)
+  const items = [
+    may(PERMISSIONS.COLLECT_RENT) && { label: 'Collect rent', icon: IndianRupee, tone: 'green', onClick: () => { onClose(); onCollect() } },
+    may(PERMISSIONS.VERIFY_PAYMENTS) && { label: 'Verify payments', icon: CreditCard, tone: 'orange', to: '/payments' },
+    may(PERMISSIONS.ADD_EXPENSES) && { label: 'Record expense', icon: Receipt, tone: 'purple', to: '/expenses/new' },
+    may(PERMISSIONS.MANAGE_BOOKINGS) && { label: 'New booking', icon: CalendarDays, tone: 'brand', to: '/bookings/new' },
+    may(PERMISSIONS.VIEW_COMPLAINTS) && { label: 'New complaint', icon: MessageSquareWarning, tone: 'red', to: '/complaints/new' },
+    (may(PERMISSIONS.VIEW_DUES) || may(PERMISSIONS.VIEW_PAYMENTS)) && { label: 'Rent and dues', icon: CircleDollarSign, tone: 'blue', to: may(PERMISSIONS.VIEW_DUES) ? '/rent' : '/payments' },
+    may(PERMISSIONS.VIEW_ROOMS) && { label: 'Room map', icon: BedDouble, tone: 'teal', to: '/rooms' },
+    may(PERMISSIONS.MANAGE_BOOKINGS) && { label: 'Enquiries', icon: PhoneCall, tone: 'teal', to: '/enquiries' },
+    { label: 'Search', icon: Search, tone: 'brand', onClick: () => { onClose(); onSearch() } },
+  ].filter(Boolean)
+  return <Modal open title="Quick actions" onClose={onClose}><ActionTiles items={items} onPick={onClose} /></Modal>
 }
 
 // The everyday places used most on mobile, among those this person may open.
@@ -701,7 +657,7 @@ function Sidebar({
             type="button"
             aria-label="Sign out"
             title="Sign out"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink-600 transition hover:bg-ink-50 hover:text-ink-950"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-ink-600 transition hover:bg-ink-50 hover:text-ink-950"
             onClick={async () => {
               await logout()
               navigate('/login')
@@ -729,8 +685,10 @@ export function DashboardLayout() {
   const [open, setOpen] = useState(false)
   const [quick, setQuick] = useState(false)
   const [collecting, setCollecting] = useState(false)
+  const [searching, setSearching] = useState(false)
   const scrolled = useScrolled()
   useBodyScrollLock(open)
+  useSheetBack(open, () => setOpen(false))
 
   const currentPropertyId = usePropertyStore(
     (s) => s.currentPropertyId
@@ -902,27 +860,14 @@ export function DashboardLayout() {
         {/* Header */}
         <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>
           <div className="flex h-14 items-center gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
-            <button
-              type="button"
-              className={[
-                'flex h-10 w-10 shrink-0 items-center justify-center',
-                'rounded-xl border border-line',
-                'bg-card text-ink-600',
-                'transition hover:bg-ink-50 hover:text-ink-950',
-                'lg:hidden',
-              ].join(' ')}
-              onClick={() => setOpen(true)}
-              aria-label="Open menu"
-            >
-              <Menu size={20} strokeWidth={1.8} />
-            </button>
-
-            <Link to="/dashboard" className="min-w-0 lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
+            <Link to="/dashboard" className="flex min-h-11 min-w-0 items-center lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
 
             {/* Search */}
             <GlobalSearch />
 
-            <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
+            <div className="ml-auto flex items-center gap-2 sm:gap-3">
+              <button type="button" onClick={() => setSearching(true)} aria-label="Search" className={`${HEADER_BUTTON} md:hidden`}><Search size={19} strokeWidth={1.8} /></button>
+              {can(user, PERMISSIONS.COLLECT_RENT) ? <div className="hidden md:block"><Button onClick={() => setCollecting(true)}><IndianRupee size={16} aria-hidden="true" /> Collect rent</Button></div> : null}
               <ThemeToggle />
               <NotificationButton
                 to="/notifications"
@@ -982,7 +927,8 @@ export function DashboardLayout() {
         onMore={() => setOpen(true)}
         onQuick={() => setQuick(true)}
       />
-      <QuickSheet open={quick} onClose={() => setQuick(false)} onCollect={() => setCollecting(true)} user={user} />
+      <QuickSheet open={quick} onClose={() => setQuick(false)} onCollect={() => setCollecting(true)} onSearch={() => setSearching(true)} user={user} />
+      {searching ? <Modal open title="Search" onClose={() => setSearching(false)}><GlobalSearch inSheet onDone={() => setSearching(false)} /></Modal> : null}
       {collecting ? (
         <Suspense fallback={null}>
           <LazyCollectRent open={collecting} onClose={() => setCollecting(false)} />
@@ -1004,6 +950,7 @@ export function TenantLayout() {
   const [open, setOpen] = useState(false)
   const scrolled = useScrolled()
   useBodyScrollLock(open)
+  useSheetBack(open, () => setOpen(false))
 
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'unread'],
@@ -1066,28 +1013,7 @@ export function TenantLayout() {
         <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>
           <div className="flex h-14 items-center gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                className={[
-                  'flex h-10 w-10 items-center justify-center',
-                  'rounded-xl border border-line',
-                  'bg-card text-ink-600',
-                  'transition hover:bg-ink-50 hover:text-ink-950',
-                  'lg:hidden',
-                ].join(' ')}
-                onClick={() => setOpen(!open)}
-                aria-label={
-                  open ? 'Close menu' : 'Open menu'
-                }
-              >
-                {open ? (
-                  <X size={20} strokeWidth={1.8} />
-                ) : (
-                  <Menu size={20} strokeWidth={1.8} />
-                )}
-              </button>
-
-              <Link to="/tenant" className="min-w-0 lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
+              <Link to="/tenant" className="flex min-h-11 min-w-0 items-center lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
             </div>
 
             <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
@@ -1181,7 +1107,7 @@ export function AuthLayout() {
       </section>
 
       {/* Mobile top brand header: double gold crest halo + gold-accented headline + ornamental flourish */}
-      <ThemeToggle className="fixed right-4 top-[max(0.85rem,env(safe-area-inset-top))] z-20 h-9 w-9 !border-[#e5c976]/40 !bg-navy-950/30 !bg-none !text-[#f5dfa0] shadow-sm backdrop-blur-md hover:!bg-navy-950/45 lg:hidden" />
+      <ThemeToggle className="fixed right-4 top-[max(0.85rem,env(safe-area-inset-top))] z-20 !border-[#e5c976]/40 !bg-navy-950/30 !bg-none !text-[#f5dfa0] shadow-sm backdrop-blur-md hover:!bg-navy-950/45 lg:hidden" />
 
       <header className="relative z-10 px-6 pb-2 pt-[max(0.9rem,env(safe-area-inset-top))] text-center text-white lg:hidden">
         <div className="relative mx-auto h-[68px] w-[68px]">

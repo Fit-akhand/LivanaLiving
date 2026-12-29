@@ -25,6 +25,7 @@ import { asArray } from '../../utils/collections'
 import { useSaveKey } from '../../utils/saveKey'
 import { todayIndia } from '../../utils/dates'
 import { DateInput } from '../../components/ui/DateInput'
+import { useKept } from '../../utils/useKept'
 
 const fail = (e) => toast.error(e.errors?.[0]?.message || e.message)
 const STATUS = { PENDING: ['Token pending', 'warning'], CONFIRMED: ['Confirmed', 'success'], COMPLETED: ['Moved in', 'info'], CANCELLED: ['Cancelled', 'danger'], EXPIRED: ['Expired', 'danger'] }
@@ -74,8 +75,8 @@ const place = (b) => (b.bed ? `Room ${b.room?.roomNumber} · Bed ${b.bed.bedNumb
 export function BookingListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [tab, setTab] = useState('OPEN')
-  const [search, setSearch] = useState('')
+  const [tab, setTab] = useKept('tab', 'OPEN')
+  const [search, setSearch] = useKept('search', '')
   const [page, setPage] = useState(1)
   const params = { status: tab, page, ...(propertyId ? { propertyId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }
   const showIncomplete = tab === 'INCOMPLETE'
@@ -112,13 +113,14 @@ export function BookingListPage() {
         {query.isLoading ? <TableSkeleton rows={3} /> : null}
         {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
         {rows.map((b) => (
-          <Card key={b._id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <Link to={`/bookings/${b._id}`} className="min-w-0 flex-1 hover:text-brand">
+          <Card key={b._id} className="grid gap-3 p-4 sm:flex sm:items-center sm:justify-between">
+            <Link to={`/bookings/${b._id}`} className="min-w-0 hover:text-brand sm:flex-1">
               <p className="font-semibold text-ink-950">{b.person.name || '—'} <span className="font-normal text-ink-600">· {b.person.phone}</span></p>
               <p className="text-sm text-ink-600">{nameOf(b.property)} · {place(b)}</p>
               <p className="text-sm text-ink-600">Move in <When booking={b} /> · Token {formatINR(b.tokenPaid)}{b.amount ? ` of ${formatINR(b.amount)}` : ''}</p>
             </Link>
-            <div className="flex items-center gap-2">
+            {/* The state on the left, the button on the right. */}
+            <div className="flex min-h-11 items-center justify-between gap-3">
               <BookingBadge status={b.status} />
               {isOpen(b) && b.can.moveIn ? <Link to={`/bookings/${b._id}/move-in`}><Button size="sm"><BedDouble size={15} /> Allocate bed</Button></Link> : null}
               {b.status === 'COMPLETED' && b.tenant ? <Link to={`/tenants/${b.tenant._id}/onboarding`}><Button size="sm" variant="secondary">Checklist</Button></Link> : null}

@@ -85,7 +85,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
             </Field>
             <Field label="E-mail">{dash(t.email)}</Field>
             <Field label="Address">{dash(t.address)}</Field>
-            <Field label="KYC"><button type="button" onClick={() => onTab('kyc')} className="inline-flex items-center gap-2 hover:underline"><StatusBadge status={t.kyc?.status || 'NOT_STARTED'} /></button></Field>
+            <Field label="KYC"><button type="button" onClick={() => onTab('kyc')} className="-my-2 inline-flex min-h-11 items-center gap-2 hover:underline"><StatusBadge status={t.kyc?.status || 'NOT_STARTED'} /></button></Field>
             <Field label="App account">{t.user ? <Badge tone="success">Linked</Badge> : <Badge>Not invited</Badge>}</Field>
             <Field label="Emergency contact">
               {t.emergencyContact?.name ? `${t.emergencyContact.name}${t.emergencyContact.relationship ? ` (${t.emergencyContact.relationship})` : ''}` : '—'}
@@ -114,7 +114,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Rent" action={<button type="button" onClick={() => onTab('rent')} className="text-sm text-brand hover:underline">All rent</button>}>
+        <Section title="Rent" action={<button type="button" onClick={() => onTab('rent')} className="min-h-11 shrink-0 px-1 text-sm font-semibold text-brand hover:underline">All rent</button>}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Next unpaid rent">{nextDue ? `${nextDue.billingMonth} · ${formatINR(nextDue.amount - nextDue.paidAmount)} (due ${formatDate(nextDue.dueDate)})` : 'Nothing unpaid'}</Field>
             <Field label="Late fees">{nextDue?.lateFee ? formatINR(open.reduce((s, d) => s + (d.lateFee || 0), 0)) : '—'}</Field>
@@ -123,7 +123,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
           </div>
         </Section>
 
-        <Section title="Complaints" action={<button type="button" onClick={() => onTab('complaints')} className="text-sm text-brand hover:underline">All complaints</button>}>
+        <Section title="Complaints" action={<button type="button" onClick={() => onTab('complaints')} className="min-h-11 shrink-0 px-1 text-sm font-semibold text-brand hover:underline">All complaints</button>}>
           {openComplaints.length ? (
             <ul className="divide-y divide-line text-sm">
               {openComplaints.slice(0, 4).map((c) => (
@@ -137,7 +137,7 @@ export function TenantProfile({ tenant: t, active, dues, payments, complaints, o
         </Section>
       </div>
 
-      <Section title="Recent payments" action={<button type="button" onClick={() => onTab('payments')} className="text-sm text-brand hover:underline">All payments</button>}>
+      <Section title="Recent payments" action={<button type="button" onClick={() => onTab('payments')} className="min-h-11 shrink-0 px-1 text-sm font-semibold text-brand hover:underline">All payments</button>}>
         {payments.length ? (
           <ul className="divide-y divide-line text-sm">
             {[...payments].sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate)).slice(0, 5).map((p) => (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, CalendarClock, ClipboardCheck, LogOut, MoreHorizontal, Pencil, SlidersHorizontal, UserPlus } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, ClipboardCheck, LogOut, MoreHorizontal, Pencil, SlidersHorizontal, UserPlus, Plus } from 'lucide-react'
 import { advanceApi, allocationApi, bedApi, complaintApi, paymentApi, propertyApi, rentApi, roomApi, tenantApi, enquiryApi } from '../../services/apis'
 import { Button, Card, Field, FilterPills, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -25,12 +25,13 @@ import { TenantProfile } from './TenantProfile'
 import { KycPanel } from '../kyc/KycPanel'
 import { TenantCards } from './TenantCards'
 import { DateInput } from '../../components/ui/DateInput'
+import { useKept } from '../../utils/useKept'
 
 export function TenantListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('ACTIVE')
-  const [search, setSearch] = useState('')
+  const [status, setStatus] = useKept('status', 'ACTIVE')
+  const [search, setSearch] = useKept('search', '')
   const navigate = useNavigate()
   const [choosing, setChoosing] = useState(false)
   const canExisting = can(user, PERMISSIONS.ADD_TENANTS)
@@ -53,7 +54,7 @@ export function TenantListPage() {
         actions={
           <>
             {canExisting || canNew ? (
-              <Button onClick={() => (canExisting && canNew ? setChoosing(true) : navigate(canNew ? '/bookings/new' : '/rooms'))}>Add resident</Button>
+              <Button onClick={() => (canExisting && canNew ? setChoosing(true) : navigate(canNew ? '/bookings/new' : '/rooms'))}><Plus size={16} aria-hidden="true" /> Add resident</Button>
             ) : null}
           </>
         }
@@ -91,7 +92,7 @@ export function TenantListPage() {
         emptyAction={
           can(user, PERMISSIONS.MANAGE_BOOKINGS) ? (
             <Link to="/bookings/new">
-              <Button>New booking</Button>
+              <Button><Plus size={16} aria-hidden="true" /> New booking</Button>
             </Link>
           ) : null
         }

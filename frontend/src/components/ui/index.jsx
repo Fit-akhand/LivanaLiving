@@ -59,8 +59,9 @@ export function Button({
   }
 
   const sizes = {
-    sm: 'h-9 rounded-[10px] px-3 text-[13px]',
-    md: 'h-10 rounded-xl px-4 text-sm',
+    // Every button is at least 44 px high, so a thumb never misses it.
+    sm: 'h-11 rounded-xl px-3 text-[13px]',
+    md: 'h-11 rounded-xl px-4 text-sm',
     lg: 'h-12 rounded-xl px-5 text-[15px]',
   }
 
@@ -199,7 +200,7 @@ export function Card({ children, className }) {
       className={cx(
         'rounded-[var(--ll-radius)] border border-line bg-card',
         'shadow-[var(--ll-shadow)]',
-        'relative overflow-hidden',
+        'relative overflow-clip',
         className
       )}
     >
@@ -239,7 +240,7 @@ export function Badge({ tone = 'neutral', children, title }) {
     <span
       title={title}
       className={cx(
-        'inline-flex items-center rounded-full border',
+        'inline-flex w-fit items-center justify-self-start whitespace-nowrap rounded-full border',
         'px-2.5 py-1',
         'text-[11px] font-semibold uppercase leading-none',
         'tracking-[0.06em]',
@@ -468,7 +469,7 @@ export function ErrorState({
           onClick={onRetry}
           variant="secondary"
         >
-          Try again
+          Retry
         </Button>
       ) : null}
     </Card>
@@ -550,7 +551,7 @@ export function Tabs({
             role="tab"
             aria-selected={active}
             className={cx(
-              'relative shrink-0 snap-start whitespace-nowrap px-3.5 py-3 text-sm font-semibold active:scale-95',
+              'relative min-h-11 shrink-0 snap-start whitespace-nowrap px-3.5 py-3 text-sm font-semibold active:scale-95',
               transition,
               focusRing,
               active
@@ -575,7 +576,8 @@ export function FilterPills({ options, value, onChange, label = 'Filter', classN
   return (
     <div
       className={cx(
-        '-mx-1 flex snap-x items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        // On a phone the choices fill the width, and wrap when the words do not fit.
+        'flex flex-wrap items-center gap-2',
         className
       )}
       role="group"
@@ -592,7 +594,7 @@ export function FilterPills({ options, value, onChange, label = 'Filter', classN
             aria-pressed={active}
             onClick={() => onChange(id)}
             className={cx(
-              'pressable shrink-0 snap-start rounded-full border px-3.5 py-1.5 text-xs font-semibold sm:text-[13px]',
+              'pressable min-h-11 grow whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold sm:grow-0 sm:px-4',
               active
                 ? 'border-transparent bg-brand-gradient text-white shadow-[0_4px_12px_-2px_rgba(58,98,216,.38)]'
                 : 'border-line bg-card text-ink-700 hover:border-ink-300 hover:text-ink-950'

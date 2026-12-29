@@ -135,7 +135,7 @@ export function DataTable({
           const isStatusCol = (col) =>
             col.key === 'status' || String(col.header || '').trim().toLowerCase() === 'status'
           const statusCol = rest.find(isStatusCol)
-          const facts = rest.filter((col) => col.header && col !== statusCol).slice(0, 6)
+          const facts = rest.filter((col) => col.header && col !== statusCol)
           const actions = rest.filter((col) => !col.header)
           const value = (col) => (col.render ? col.render(row) : row[col.key])
           const href = rowTo ? rowTo(row) : null
@@ -148,7 +148,7 @@ export function DataTable({
                   {primary ? value(primary) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {statusCol ? <span className="shrink-0">{value(statusCol)}</span> : null}
+                  {statusCol && !actions.length ? <span className="shrink-0">{value(statusCol)}</span> : null}
                   {opens ? <ChevronRight size={17} className="mt-0.5 shrink-0 text-ink-400" aria-hidden="true" /> : null}
                 </div>
               </div>
@@ -165,6 +165,16 @@ export function DataTable({
             </>
           )
 
+          // The state on the left, the buttons on the right.
+          const foot = actions.length ? (
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-line/70 pt-3">
+              <div className="min-w-0">{statusCol ? value(statusCol) : null}</div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {actions.map((col) => <span key={col.key}>{value(col)}</span>)}
+              </div>
+            </div>
+          ) : null
+
           const cardClass = cx(
             'rounded-2xl border border-line bg-card p-4',
             'shadow-[var(--ll-shadow)]',
@@ -176,9 +186,7 @@ export function DataTable({
             return (
               <div key={id} className={cardClass}>
                 <Link to={href} className="block">{mainBody}</Link>
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
-                  {actions.map((col) => <span key={col.key}>{value(col)}</span>)}
-                </div>
+                {foot}
               </div>
             )
           }
@@ -206,11 +214,7 @@ export function DataTable({
                   {mainBody}
                 </button>
               ) : mainBody}
-              {actions.length ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
-                  {actions.map((col) => <span key={col.key}>{value(col)}</span>)}
-                </div>
-              ) : null}
+              {foot}
             </div>
           )
         })}

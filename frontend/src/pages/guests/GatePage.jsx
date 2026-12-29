@@ -13,6 +13,7 @@ import { toast } from '../../store/toastStore'
 import { formatDate, formatDateTime, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { printArea } from '../../utils/print'
+import { useKept } from '../../utils/useKept'
 
 const TABS = [
   { id: 'today', label: 'Today' },
@@ -105,7 +106,7 @@ function GateQrModal({ open, onClose, properties, initial }) {
 
 // For a visitor without a smartphone: the guard enters their details and the resident is asked as usual.
 function AddVisitorModal({ open, onClose, propertyId, onDone }) {
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('search', '')
   const [tenantId, setTenantId] = useState('')
   const [visit, setVisit] = useState(emptyVisit)
   const tenants = useQuery({ queryKey: ['tenants', 'gate', propertyId], queryFn: () => tenantApi.list(propertyId ? { propertyId } : undefined), enabled: open })
@@ -143,7 +144,7 @@ function AddVisitorModal({ open, onClose, propertyId, onDone }) {
 export function GatePage() {
   const qc = useQueryClient()
   const currentPropertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [tab, setTab] = useState('today')
+  const [tab, setTab] = useKept('tab', 'today')
   const [code, setCode] = useState('')
   const [found, setFound] = useState(null)
   const [qrOpen, setQrOpen] = useState(false)

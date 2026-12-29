@@ -14,7 +14,7 @@ export function ThemeToggle({ className }) {
       aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
       title={isDark ? 'Light theme' : 'Dark theme'}
       className={cx(
-        'bg-card grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line text-ink-700',
+        'bg-card grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line text-ink-700',
         'transition hover:text-brand hover:shadow-md',
         className
       )}

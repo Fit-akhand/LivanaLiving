@@ -38,7 +38,7 @@ function PasswordField({ id, value, onChange, error, label = 'Password', autoCom
         />
         <button
           type="button"
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 transition hover:text-gold-strong"
+          className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-ink-400 transition hover:text-gold-strong"
           onClick={() => setShow((s) => !s)}
           aria-label={show ? 'Hide password' : 'Show password'}
         >

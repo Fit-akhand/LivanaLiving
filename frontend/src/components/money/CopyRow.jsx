@@ -16,7 +16,7 @@ export function CopyRow({ label, value }) {
         <p className="text-xs text-ink-600">{label}</p>
         <p className="tabular break-all font-semibold text-ink-950">{value}</p>
       </div>
-      <button type="button" onClick={() => copy(label, value)} aria-label={`Copy ${label}`} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold text-ink-700 transition hover:border-brand hover:text-brand">
+      <button type="button" onClick={() => copy(label, value)} aria-label={`Copy ${label}`} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold text-ink-700 transition hover:border-brand hover:text-brand">
         <Copy size={15} aria-hidden="true" /> Copy
       </button>
     </div>

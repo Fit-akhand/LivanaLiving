@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -26,6 +27,7 @@ import { useLater } from '../../utils/useLater'
 import { useSaveKey } from '../../utils/saveKey'
 import { CollectSecurityModal } from '../../components/money/CollectSecurity'
 import { DateInput } from '../../components/ui/DateInput'
+import { useKept } from '../../utils/useKept'
 
 // Residents who still have to give all or part of their security. Each one is here once.
 function SecurityToCome({ rows, collect }) {
@@ -58,8 +60,8 @@ function SecurityToCome({ rows, collect }) {
 
 export function RentPage() {
   const user = useAuthStore((s) => s.user)
-  const [status, setStatus] = useState('')
-  const [text, setText] = useState('')
+  const [status, setStatus] = useKept('status', '')
+  const [text, setText] = useKept('text', '')
   const search = useLater(text.trim())
   const plans = useQuery({ queryKey: ['rent-plans'], queryFn: () => rentApi.plans() })
   const qc = useQueryClient()
@@ -96,9 +98,9 @@ export function RentPage() {
         title="Rent"
         actions={
           can(user, PERMISSIONS.ADD_DUES) ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => setGenOpen(true)}>Generate monthly dues</Button>
-              <Link to="/rent/plans/new"><Button>New rent plan</Button></Link>
+              <Link to="/rent/plans/new"><Button><Plus size={16} aria-hidden="true" /> New rent plan</Button></Link>
             </div>
           ) : null
         }
@@ -344,10 +346,10 @@ export function RentDueDetailPage() {
 }
 
 export function PaymentListPage() {
-  const [status, setStatus] = useState('')
-  const [method, setMethod] = useState('')
+  const [status, setStatus] = useKept('status', '')
+  const [method, setMethod] = useKept('method', '')
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [text, setText] = useState('')
+  const [text, setText] = useKept('text', '')
   const search = useLater(text.trim())
   const { query, rows, total, totals } = usePages(['payments', 'page', { status, method, propertyId, search }], (page) =>
     paymentApi.page({ page, ...(status ? { status } : {}), ...(method ? { method } : {}), ...(propertyId ? { propertyId } : {}), ...(search ? { search } : {}) }))

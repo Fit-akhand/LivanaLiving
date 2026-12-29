@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { changeLogApi, propertyApi } from '../../services/apis'
 import { Card, EmptyState, ErrorState, FilterPills, PageHeader, Select, TableSkeleton, Tabs } from '../../components/ui'
 import { formatDateTime } from '../../utils/format'
+import { useKept } from '../../utils/useKept'
 
 // The filters match the server's groups. "Everything" is no filter.
 const FILTERS = [
@@ -54,7 +55,7 @@ function Problems() {
 
 // The owner's record of who changed what. Newest first.
 export function ChangeLogPage() {
-  const [tab, setTab] = useState('changes')
+  const [tab, setTab] = useKept('tab', 'changes')
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Change log" description="Who changed what, newest first." />

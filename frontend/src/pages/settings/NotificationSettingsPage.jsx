@@ -168,7 +168,7 @@ export function NotificationSettingsPage() {
                 type="button"
                 disabled={!form.rent.enabled}
                 onClick={() => toggleDay(d)}
-                className={`rounded-full border px-3.5 py-1.5 text-sm transition ${form.rent.daysBefore.includes(d) ? 'border-brand bg-brand-soft font-semibold text-brand' : 'border-line text-ink-600 hover:border-ink-300'}`}
+                className={`min-h-11 rounded-full border px-3.5 text-sm transition ${form.rent.daysBefore.includes(d) ? 'border-brand bg-brand-soft font-semibold text-brand' : 'border-line text-ink-600 hover:border-ink-300'}`}
               >
                 {d} day{d > 1 ? 's' : ''} before
               </button>

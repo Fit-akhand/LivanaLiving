@@ -6,7 +6,7 @@ import { InviteShare } from '../../components/ui/InviteShare'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, StatusBadge, TableSkeleton, Textarea } from '../../components/ui'
 import { Avatar, CardGrid, ContactButtons, Figure, ProfileCard } from '../../components/cards/ProfileCard'
 import { Empty, Line, Panel, Stat } from '../../components/dashboard/parts'
-import { CalendarCheck, IndianRupee, MessageCircle, MoreHorizontal, ReceiptText, ShieldAlert, ShieldCheck, Users } from 'lucide-react'
+import { CalendarCheck, IndianRupee, MessageCircle, MoreHorizontal, ReceiptText, ShieldAlert, ShieldCheck, Users, Plus } from 'lucide-react'
 import { DataTable } from '../../components/tables/DataTable'
 import { ConfirmDialog, Modal } from '../../components/modals/Modal'
 import { toast } from '../../store/toastStore'
@@ -17,6 +17,7 @@ import { usePropertyStore } from '../../store/propertyStore'
 import { useAuthStore } from '../../store/authStore'
 import { DateInput } from '../../components/ui/DateInput'
 import { ReinviteButton } from '../../components/ui/ReinviteButton'
+import { useKept } from '../../utils/useKept'
 
 function PermissionSwitch({ checked, indeterminate, onChange, label, strong = false }) {
   const ref = (el) => { if (el) el.indeterminate = Boolean(indeterminate) && !checked }
@@ -102,7 +103,7 @@ export function ManagerListPage() {
   const invitations = asArray(query.data?.invitations)
   const user = useAuthStore((s) => s.user)
   const [shared, setShared] = useState(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('search', '')
   const q = search.trim().toLowerCase()
   const shown = managers.filter((m) => !q || [m.name, m.phone, m.email, ...m.properties.map((p) => p.name)].join(' ').toLowerCase().includes(q))
   const resend = useMutation({
@@ -121,12 +122,12 @@ export function ManagerListPage() {
       <PageHeader
         title="Managers"
         description="People who run your properties day to day. Open a manager to see their work and change what they can do."
-        actions={<Link to="/managers/new"><Button>Add manager</Button></Link>}
+        actions={<Link to="/managers/new"><Button><Plus size={16} aria-hidden="true" /> Add manager</Button></Link>}
       />
       <div className="mb-4 max-w-sm"><Input type="search" placeholder="Search name, phone or property…" aria-label="Search managers" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       {query.isLoading ? <TableSkeleton rows={4} /> : null}
       {query.isError ? <ErrorState message={query.error.message} onRetry={query.refetch} /> : null}
-      {query.data && !shown.length ? <EmptyState title="No managers found" description="Add a manager to give someone access to one of your properties." action={<Link to="/managers/new"><Button>Add manager</Button></Link>} /> : null}
+      {query.data && !shown.length ? <EmptyState title="No managers found" description="Add a manager to give someone access to one of your properties." action={<Link to="/managers/new"><Button><Plus size={16} aria-hidden="true" /> Add manager</Button></Link>} /> : null}
       <CardGrid>
         {shown.map((m) => (
           <li key={m._id}>

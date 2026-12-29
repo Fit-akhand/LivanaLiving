@@ -79,7 +79,7 @@ export function Panel({ title, to, linkLabel = 'View all', action, className, ch
     <Card className={cx('flex min-w-0 flex-col p-4 sm:p-5', className)}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-base font-bold text-ink-950">{title}</h2>
-        {action || (to ? <Link to={to} className="inline-flex shrink-0 items-center gap-1 py-1 text-xs font-semibold text-brand hover:underline">{linkLabel} <ArrowRight size={13} aria-hidden="true" /></Link> : null)}
+        {action || (to ? <Link to={to} className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-brand hover:underline">{linkLabel} <ArrowRight size={13} aria-hidden="true" /></Link> : null)}
       </div>
       {children}
     </Card>
@@ -96,7 +96,7 @@ export function Line({ to, avatar, icon, tone = 'brand', title, sub, value, valu
       {avatar ? <span aria-hidden="true" className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold', TONES[tone])}>{initials(avatar)}</span> : null}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-ink-950">{title}</span>
-        {sub ? <span className="block truncate text-xs text-ink-600">{sub}</span> : null}
+        {sub ? <span className="block text-xs text-ink-600 sm:truncate">{sub}</span> : null}
       </span>
       {value != null || badge ? (
         <span className="flex shrink-0 flex-col items-end gap-1">
@@ -111,22 +111,25 @@ export function Line({ to, avatar, icon, tone = 'brand', title, sub, value, valu
 }
 
 // Big buttons for the things done every day. `items`: { label, icon, tone, to | href | onClick }.
-export function QuickActions({ items, className }) {
-  if (!items.length) return null
+// Boxes of exactly the same size, three in a row, with room for a name of two lines.
+export function ActionTiles({ items, onPick }) {
   return (
-    <Panel title="Quick actions" className={className}>
       <ul className="grid grid-cols-3 gap-2.5">
         {items.map(({ label, icon, tone, to, href, onClick }) => {
           const body = (
             <>
-              <IconCircle icon={icon} tone={tone} className="!h-10 !w-10 !rounded-xl" />
-              <span className="text-xs font-semibold leading-tight text-ink-950">{label}</span>
+              <IconCircle icon={icon} tone={tone} className="!h-10 !w-10 shrink-0 !rounded-xl" />
+              <span className="line-clamp-2 h-8 text-xs font-semibold leading-4 text-ink-950">{label}</span>
             </>
           )
-          const shape = 'pressable flex h-full min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border border-line bg-paper/50 p-2 text-center hover:-translate-y-0.5 hover:border-brand/45 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30'
-          return <li key={label}>{onClick ? <button type="button" onClick={onClick} className={`${shape} w-full`}>{body}</button> : href ? <a href={href} className={shape}>{body}</a> : <Link to={to} className={shape}>{body}</Link>}</li>
+          const shape = 'pressable flex h-[104px] w-full flex-col items-center justify-start gap-2 rounded-xl border border-line bg-paper/50 px-1.5 pt-3.5 text-center hover:-translate-y-0.5 hover:border-brand/45 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30'
+          return <li key={label}>{onClick ? <button type="button" onClick={onClick} className={shape}>{body}</button> : href ? <a href={href} className={shape}>{body}</a> : <Link to={to} onClick={onPick} className={shape}>{body}</Link>}</li>
         })}
       </ul>
-    </Panel>
   )
+}
+
+export function QuickActions({ items, className }) {
+  if (!items.length) return null
+  return <Panel title="Quick actions" className={className}><ActionTiles items={items} /></Panel>
 }

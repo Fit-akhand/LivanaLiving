@@ -14,7 +14,8 @@ export function StepBar({ steps, current, onStep, hint }) {
         {hint ? <span className="text-xs text-ink-500">{hint}</span> : null}
       </div>
 
-      <div className="flex items-center gap-1.5" role="list" aria-label="Steps">
+      {/* Each part is tall enough for a thumb; a finished step can be opened again. */}
+      <div className="flex items-stretch gap-1.5" role="list" aria-label="Steps">
         {steps.map((name, index) => {
           const n = index + 1
           const done = n < current
@@ -25,47 +26,15 @@ export function StepBar({ steps, current, onStep, hint }) {
               key={name}
               type="button"
               disabled={!canJump}
-              onClick={() => canJump && onStep(n)}
+              onClick={() => onStep(n)}
               aria-current={active ? 'step' : undefined}
-              title={name}
-              className={cx(
-                'group flex h-2 flex-1 items-center rounded-full transition-all duration-300',
-                done ? 'bg-brand hover:brightness-110 cursor-pointer' : active ? 'bg-brand shadow-[0_0_8px_rgba(58,98,216,.4)]' : 'bg-line',
-                !canJump && 'cursor-default'
-              )}
+              className={cx('flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 pt-1 text-left', !canJump && 'cursor-default')}
             >
-              <span className="sr-only">
-                {n}. {name}
+              <span className={cx('h-2 w-full rounded-full transition-all duration-300', done ? 'bg-brand' : active ? 'bg-brand shadow-[0_0_8px_rgba(58,98,216,.4)]' : 'bg-line')} />
+              <span className={cx('flex items-start gap-1 text-[11px] font-semibold leading-tight', active ? 'text-brand' : done ? 'text-ink-700' : 'text-ink-500')}>
+                {done ? <Check size={12} className="shrink-0 text-brand" aria-hidden="true" /> : <span>{n}.</span>}
+                <span className="min-w-0">{name}</span>
               </span>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Tappable step pills on wider screens or quick jump back */}
-      <div className="flex flex-wrap gap-1.5">
-        {steps.map((name, index) => {
-          const n = index + 1
-          const done = n < current
-          const active = n === current
-          const canJump = Boolean(onStep) && done
-          return (
-            <button
-              key={name}
-              type="button"
-              disabled={!canJump}
-              onClick={() => canJump && onStep(n)}
-              className={cx(
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition',
-                active
-                  ? 'bg-brand-soft text-brand ring-1 ring-brand/30'
-                  : done
-                    ? 'bg-ink-50 text-ink-700 hover:bg-brand-soft/60 hover:text-brand'
-                    : 'text-ink-400'
-              )}
-            >
-              {done ? <Check size={11} className="text-brand" aria-hidden="true" /> : <span>{n}.</span>}
-              <span>{name}</span>
             </button>
           )
         })}

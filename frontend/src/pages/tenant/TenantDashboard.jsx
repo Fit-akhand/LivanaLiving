@@ -153,7 +153,7 @@ export function TenantDashboardPage() {
               {agreement.lockInMonths != null ? <Fact icon={Lock} label="Lock-in">{agreement.lockInMonths} months</Fact> : null}
               <Fact icon={CalendarClock} label="Notice period">{agreement.noticePeriodDays} days</Fact>
             </ul>
-            <Link to="/tenant/stay" className="mt-3 inline-block max-w-full"><Button variant="secondary" size="sm" className="h-auto min-h-9 max-w-full !whitespace-normal py-2">Room details and move-out</Button></Link>
+            <Link to="/tenant/stay" className="mt-3 inline-block max-w-full"><Button variant="secondary" size="sm" className="h-auto min-h-11 max-w-full !whitespace-normal py-2">Room details and move-out</Button></Link>
           </div>
           <div className="flex flex-col gap-3 rounded-xl border border-line p-4 @lg:col-span-2 @3xl:col-span-1">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-ink-950">Agreement</h3><Badge tone={agreementTone}>{agreementLabel}</Badge></div>

@@ -34,7 +34,7 @@ function Picker() {
     }
   }
   return (
-    <Select aria-label="View as another person" value="" disabled={busy || query.isLoading} onChange={(e) => choose(e.target.value)} className="!h-9 w-full text-sm sm:w-72">
+    <Select aria-label="View as another person" value="" disabled={busy || query.isLoading} onChange={(e) => choose(e.target.value)} className="!h-11 w-full text-sm sm:w-72">
       <option value="">{query.isLoading ? 'Loading…' : 'View as manager, staff or tenant…'}</option>
       {GROUPS.map(([role, label]) => {
         const group = people.filter((p) => p.role === role)

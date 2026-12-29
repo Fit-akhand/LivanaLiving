@@ -16,6 +16,7 @@ import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
 import { useAuthStore } from '../../store/authStore'
 import { useRefreshRooms } from './RoomMapForms'
+import { useKept } from '../../utils/useKept'
 
 const ROOM_TYPES = ['SINGLE', 'DOUBLE', 'TRIPLE', 'DORMITORY']
 const ROOM_STATUS = ['ACTIVE', 'MAINTENANCE', 'INACTIVE']
@@ -23,10 +24,10 @@ const ROOM_STATUS = ['ACTIVE', 'MAINTENANCE', 'INACTIVE']
 export function RoomListPage() {
   const user = useAuthStore((s) => s.user)
   const propertyId = usePropertyStore((s) => s.currentPropertyId)
-  const [status, setStatus] = useState('ACTIVE')
-  const [search, setSearch] = useState('')
-  const [floor, setFloor] = useState('')
-  const [view, setView] = useState('MAP')
+  const [status, setStatus] = useKept('status', 'ACTIVE')
+  const [search, setSearch] = useKept('search', '')
+  const [floor, setFloor] = useKept('floor', '')
+  const [view, setView] = useKept('view', 'MAP')
   const properties = useQuery({ queryKey: ['properties'], queryFn: propertyApi.list })
   const rooms = useQuery({
     enabled: view === 'LIST',

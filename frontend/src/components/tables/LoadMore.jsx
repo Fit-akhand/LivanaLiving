@@ -16,9 +16,9 @@ export function Totals({ items }) {
   return (
     <dl className="mb-4 grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-card py-3">
       {items.map(([label, value]) => (
-        <div key={label} className="min-w-0 px-3">
+        <div key={label} className="min-w-0 px-2 sm:px-3">
           <dt className="text-xs text-ink-600">{label}</dt>
-          <dd className="tabular truncate text-[15px] font-semibold text-ink-950 sm:text-lg">{value}</dd>
+          <dd className="tabular text-sm font-semibold text-ink-950 sm:text-lg">{value}</dd>
         </div>
       ))}
     </dl>

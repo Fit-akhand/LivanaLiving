@@ -17,6 +17,7 @@ import { monthLabel, todayIndia } from '../../utils/dates'
 import { asArray } from '../../utils/collections'
 import { can } from '../../config/authz'
 import { PERMISSIONS } from '../../config/permissions'
+import { useKept } from '../../utils/useKept'
 
 const RENT = { PAID: ['Paid', 'success'], PARTIAL: ['Part paid', 'warning'], UNPAID: ['Not paid', 'warning'], OVERDUE: ['Overdue', 'danger'], NOT_BILLED: ['No rent raised', 'neutral'] }
 const KYC = { VERIFIED: ['Verified', 'success'], SUBMITTED: ['Waiting for check', 'warning'], REJECTED: ['Sent back', 'danger'], NOT_STARTED: ['Not filled', 'neutral'] }
@@ -31,7 +32,7 @@ function Chips({ options, counts, value, onChange, total }) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Filter the list">
       {[['', 'All', total], ...Object.entries(options).map(([key, [label]]) => [key, label, counts[key] || 0])].map(([key, label, n]) => (
-        <button key={key || 'all'} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`min-h-9 rounded-full border px-3.5 py-1.5 text-sm font-medium ${value === key ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink-800 hover:border-brand'}`}>
+        <button key={key || 'all'} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`min-h-11 grow whitespace-nowrap rounded-full sm:grow-0 border px-3.5 py-1.5 text-sm font-medium ${value === key ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink-800 hover:border-brand'}`}>
           {label} <strong>{n}</strong>
         </button>
       ))}
@@ -53,7 +54,7 @@ function Meter({ label, part, whole, tone = 'bg-success', money = false }) {
 
 // A searchable list with a download, shown as a table on wide screens and blocks on phones.
 function People({ name, rows, columns, filter }) {
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('search', '')
   const [shown, setShown] = useState(25)
   const q = search.trim().toLowerCase()
   const list = rows.filter((r) => filter(r) && (!q || [r.name, r.phone, r.property, r.place].join(' ').toLowerCase().includes(q)))
@@ -114,7 +115,10 @@ function ByProperty({ title, name, rows, columns }) {
   const plain = [...rows, { property: 'Total', ...total }].map((r) => ({ ...r, ...Object.fromEntries(columns.map(([key, , money]) => [key, money ? r[key] || 0 : r[key] || 0])) }))
   return (
     <Panel title={title} action={<Button variant="secondary" size="sm" onClick={() => downloadCsv(name, [['property', 'Property'], ...columns.map(([key, label]) => [key, label])], plain)}><Download size={15} /> CSV</Button>}>
-      <div className="overflow-x-auto">
+      <div className="grid gap-2.5 sm:hidden">
+        {[...rows, { property: 'All properties', ...total }].map((r) => <Block key={r.property} title={r.property} items={columns.map(([key, label, money]) => [label, show(r[key], money)])} />)}
+      </div>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full text-sm">
           <thead><tr className="text-left text-xs text-ink-600"><th className="py-1 pr-3">Property</th>{columns.map(([key, label]) => <th key={key} className="py-1 pl-3 text-right">{label}</th>)}</tr></thead>
           <tbody>
@@ -127,12 +131,22 @@ function ByProperty({ title, name, rows, columns }) {
   )
 }
 
+// One row of a table as a block, for a phone.
+function Block({ title, items }) {
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <p className="mb-2 text-sm font-bold text-ink-950">{title}</p>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">{items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-ink-600">{label}</dt><dd className="tabular text-sm font-semibold text-ink-950">{value}</dd></div>)}</dl>
+    </div>
+  )
+}
+
 const state = (map) => (row) => <Badge tone={map[row.state]?.[1]}>{map[row.state]?.[0] || row.state}</Badge>
 const yes = (value) => (value ? <span className="text-success">Yes</span> : <span className="font-semibold text-danger">Missing</span>)
 
 function Rent({ data, month, onMonth, running }) {
   const user = useAuthStore((s) => s.user)
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useKept('rent-filter', '')
   const [late, setLate] = useState('')
   const vs = (now, before) => compareText(now, before, data.previous.month, running)
   const billed = data.rows.length - (data.counts.NOT_BILLED || 0)
@@ -184,7 +198,7 @@ function Rent({ data, month, onMonth, running }) {
 }
 
 function Documents({ data }) {
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useKept('second-filter', '')
   return (
     <div className="grid grid-cols-1 gap-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -210,7 +224,7 @@ function Documents({ data }) {
 
 function Agreements({ data }) {
   const [by, setBy] = useState('state')
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useKept('third-filter', '')
   const choose = (kind) => (value) => { setBy(kind); setFilter(value) }
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -296,7 +310,10 @@ function Money({ data, month, previousMonth, running }) {
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 grid gap-2.5 sm:hidden">
+          {table.map((m) => <Block key={m.month} title={monthLabel(m.month)} items={columns.filter(([key]) => key !== 'month').map(([key, label]) => [label, formatINR(m[key])])} />)}
+        </div>
+        <div className="mt-3 hidden overflow-x-auto sm:block">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-ink-600">{columns.map(([key, label]) => <th key={key} className={`py-1 ${key === 'month' ? 'pr-3' : 'pl-3 text-right'}`}>{label}</th>)}</tr></thead>
             <tbody>
@@ -413,7 +430,7 @@ export function ReportsPage() {
       {data && !tabs.length ? <EmptyState title="No reports for your access" description="Ask the owner to give you access to a property." /> : null}
       {tabs.length ? (
         <>
-          <div className="mb-4 overflow-x-auto"><Tabs value={tab} onChange={(next) => setParams((now) => { const p = new URLSearchParams(now); p.set('tab', next); return p }, { replace: true })} tabs={tabs} /></div>
+          <div className="mb-4"><Tabs value={tab} onChange={(next) => setParams((now) => { const p = new URLSearchParams(now); p.set('tab', next); return p }, { replace: true })} tabs={tabs} /></div>
           <div className={query.isPlaceholderData ? 'opacity-60' : ''}>
             {tab === 'rent' ? <Rent data={data.rent} month={data.month} onMonth={setMonth} running={data.running} /> : null}
             {tab === 'documents' ? <Documents data={data.documents} /> : null}

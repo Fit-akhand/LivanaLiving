@@ -8,6 +8,7 @@ import { formatINR, nameOf } from '../../utils/format'
 import { asArray } from '../../utils/collections'
 import { extractCredits, parseCsv } from '../../utils/bankStatement'
 import { matchPayments, searchCredits, splitRecorded } from '../../utils/reconcile'
+import { useKept } from '../../utils/useKept'
 
 const TONE = { MATCH: 'success', MISMATCH: 'warning', NOT_FOUND: 'danger' }
 const LABEL = { MATCH: 'Matches', MISMATCH: 'Amount differs', NOT_FOUND: 'Not on statement' }
@@ -31,7 +32,7 @@ export function ReconcilePage() {
   const [fileName, setFileName] = useState('')
   const [picked, setPicked] = useState(new Set())
   const [progress, setProgress] = useState(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('search', '')
   const recorded = useQuery({ queryKey: ['payments', 'recorded-references'], queryFn: paymentApi.recordedReferences })
 
   const outcome = useMemo(() => (credits ? matchPayments({ credits, payments }) : null), [credits, payments])

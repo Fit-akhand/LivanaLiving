@@ -65,7 +65,7 @@ function ResidentDocsHome({ api, docPath }) {
   )
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {toSign.map((d) => (
         <Card key={d._id} className="flex flex-wrap items-center justify-between gap-4 border-brand p-5">
           <div>
@@ -153,7 +153,7 @@ function ResidentDocument({ api, backTo }) {
   const photo = profile.data?.kyc.documents.find((d) => d.kind === 'PHOTO')
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Link to={backTo} className="no-print inline-flex w-fit items-center gap-1.5 text-sm text-ink-600 hover:text-ink-950"><ArrowLeft size={16} /> Back</Link>
       <div><DocumentPaper doc={doc.data} photoUrl={photo ? api.fileUrl(photo._id) : null} /></div>
       {doc.data.status === 'SENT' ? <SignPanel defaultName={profile.data?.tenant.name || ''} key={profile.data?.tenant.name || 'sign'} loading={sign.isPending} onSign={(signed) => sign.mutate(signed)} /> : null}
