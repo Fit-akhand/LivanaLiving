@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AccountantLayout, AuthLayout, DashboardLayout, TenantLayout } from '../layouts/AppLayouts'
-import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, AppGate } from './guards'
+import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, AppGate, OnlyFor } from './guards'
 import { PERMISSIONS, ROLES } from '../config/permissions'
 import { Button, Card } from '../components/ui'
 import { Link } from 'react-router-dom'
@@ -83,6 +83,7 @@ const PayrollPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'P
 const AccountsHomePage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsHomePage')
 const AccountsExpensesPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsExpensesPage')
 const AccountsCashPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsCashPage')
+const AdminPage = lazyPage(() => import('../pages/admin/AdminPage'), 'AdminPage')
 const AccountsBankPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsBankPage')
 const AccountsMonthsPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsMonthsPage')
 const AccountsQuestionsPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsQuestionsPage')
@@ -384,6 +385,9 @@ export function AppRoutes() {
           </Route>
         </Route>
       </Route>
+
+      {/* The admin only; for everyone else this page does not exist. */}
+      <Route path="/admin" element={<OnlyFor role={ROLES.PLATFORM_ADMIN} other={<NotFound />}><AdminPage /></OnlyFor>} />
 
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<NotFound />} />

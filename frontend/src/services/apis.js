@@ -63,6 +63,9 @@ export const accountsApi = {
   settle: (id) => mutate('post', `/account-questions/${id}/settle`, {}),
 }
 
+export const appStatusApi = { get: () => get('/app-status') }
+export const adminApi = { control: () => get('/admin/control'), change: (body) => mutate('post', '/admin/control', body) }
+
 export const accountantApi = {
   list: () => get('/accountants', undefined, 'accountants'),
   add: (body) => mutate('post', '/accountants', body),

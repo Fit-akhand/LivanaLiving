@@ -50,6 +50,8 @@ import roomListRoutes from './routes/roomListRoutes.js'
 import importRoutes from './routes/importRoutes.js'
 import guestPassRoutes from './routes/guestPassRoutes.js'
 import advanceRoutes from './routes/advanceRoutes.js'
+import adminRoutes from './routes/adminRoutes.js'
+import { appControl } from './middlewares/appControlMiddleware.js'
 
 import {
   errorHandler,
@@ -128,6 +130,11 @@ app.get('/api/health', async (_req, res) => {
 
 // Guarantee MongoDB connection before executing any database-backed route (essential for Vercel cold starts).
 app.use('/api', ensureDB)
+
+// On, view only or paused: the admin's switch, looked at before anything else.
+app.use('/api', appControl)
+app.get('/api/app-status', (req, res) => res.set('Cache-Control', 'no-store').json({ success: true, data: req.appState }))
+app.use('/api/admin', adminRoutes)
 
 // --------------------------------------------------
 // AUTH

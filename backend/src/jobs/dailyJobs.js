@@ -1,3 +1,4 @@
+import { appState } from '../services/appControlService.js'
 import Organization from '../models/Organization.js'
 import User from '../models/User.js'
 import Property from '../models/Property.js'
@@ -126,6 +127,9 @@ const sendOwnerDigest = async (organization, owner, settings, today) => {
 
 // Runs every daily task. Safe to run more than once a day: reminders and summaries are de-duplicated.
 export const runDailyJobs = async ({ organizationId = null, now = new Date() } = {}) => {
+  // Nothing is made or sent while the app is on view only or paused.
+  const { mode } = await appState()
+  if (mode !== 'ON') return { skipped: mode }
   const today = startOfDay(now)
   const filter = organizationId ? { _id: organizationId } : {}
   const organizations = await Organization.find({ ...filter, status: 'ACTIVE' }).lean()

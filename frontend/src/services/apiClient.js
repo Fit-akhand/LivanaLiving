@@ -24,6 +24,11 @@ export const apiClient = axios.create({
 })
 
 let onUnauthorized = null
+let onAppState = null
+// Told when a request is refused because the app is paused, on view only, or has something switched off.
+export function setAppStateHandler(fn) {
+  onAppState = fn
+}
 
 export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn
@@ -83,6 +88,7 @@ apiClient.interceptors.response.use(
   async (error) => {
     const status = error.response?.status
     const payload = error.response?.data
+    if (status === 503 && payload?.state) onAppState?.(payload.state)
     // No answer at all: a lost connection or a slow one.
     const message = error.response
       ? payload?.message || error.message || 'Unable to complete this request.'

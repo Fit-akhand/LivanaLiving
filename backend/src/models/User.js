@@ -44,6 +44,8 @@ const userSchema = new mongoose.Schema(
         'TENANT',
         // Checks the accounts of chosen properties. See utils/accountantRules.js.
         'ACCOUNTANT',
+        // Only the page /admin. Made by scripts/createPlatformAdmin.js, belongs to no organization.
+        'PLATFORM_ADMIN',
       ],
       required: true,
     },

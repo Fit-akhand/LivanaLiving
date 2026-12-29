@@ -1,5 +1,6 @@
 import { BrandLockup, FullLogo } from '../components/brand/Logo'
 import { BRAND } from '../config/brand'
+import { ViewOnlyBar } from '../components/ui/AppMode'
 import { DemoBanner } from '../components/ui/DemoBanner'
 import { SupportBar } from '../components/support/SupportBar'
 import { GlobalSearch } from '../components/ui/GlobalSearch'
@@ -866,6 +867,7 @@ export function DashboardLayout() {
 
       <div className="lg:pl-[264px]">
         <DemoBanner />
+        <ViewOnlyBar />
         <SupportBar />
         {/* Header */}
         <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>
@@ -1024,6 +1026,7 @@ function SimpleLayout({ simple, tabs }) {
 
       <div className="lg:pl-[264px]">
         <DemoBanner />
+        <ViewOnlyBar />
         <SupportBar />
         {/* Header */}
         <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>

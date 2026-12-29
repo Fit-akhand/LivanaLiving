@@ -1,6 +1,7 @@
 import express from 'express'
 import { z } from 'zod'
 
+import { bookingsOn } from '../middlewares/appControlMiddleware.js'
 import { validate } from '../middlewares/validateMiddleware.js'
 import { rateLimit, byBodyField, byIp, HOUR, MINUTE } from '../middlewares/rateLimit.js'
 import { handle, optionalDate, phoneField } from '../utils/http.js'
@@ -38,7 +39,10 @@ const checkSlugs = (req, res, next) => {
 }
 
 router.get('/stays/:orgSlug', readLimit, checkSlugs, handle((req) => getPublicOrganization(req.params.orgSlug)))
-router.get('/stays/:orgSlug/:propertySlug', readLimit, checkSlugs, handle((req) => getPublicProperty(req.params.orgSlug, req.params.propertySlug)))
+router.get('/stays/:orgSlug/:propertySlug', readLimit, checkSlugs, handle(async (req) => {
+  const page = await getPublicProperty(req.params.orgSlug, req.params.propertySlug)
+  return req.appState.bookings ? page : { ...page, reserve: null }
+}))
 
 router.post(
   '/stays/:orgSlug/:propertySlug/enquiries',
@@ -89,11 +93,12 @@ const reservationDetails = z.object({
 }).strict()
 const reserveCheckLimit = rateLimit({ name: 'reserve-check-ip', windowMs: HOUR, max: 30, key: byIp, message: 'Too many tries from this network. Please call us instead.' })
 
-router.post('/stays/:orgSlug/:propertySlug/reserve/check', checkSlugs, reserveCheckLimit, validate(reservationDetails),
+router.post('/stays/:orgSlug/:propertySlug/reserve/check', bookingsOn, checkSlugs, reserveCheckLimit, validate(reservationDetails),
   handle(({ params, body: { website, ...data } }) => checkReservation(params.orgSlug, params.propertySlug, data)))
 
 router.post(
   '/stays/:orgSlug/:propertySlug/reserve',
+  bookingsOn,
   checkSlugs,
   reserveIpLimit,
   validate(reservationDetails.extend({

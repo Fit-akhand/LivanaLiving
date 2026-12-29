@@ -121,7 +121,7 @@ function Editor({ propertyId, settings, manyProperties }) {
                   {form.qrImageData ? 'Change picture' : 'Upload QR picture'}
                   <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={pickQr} />
                 </label>
-                {form.qrImageData ? <button type="button" className="text-sm text-ink-600 hover:text-danger" onClick={() => setForm({ ...form, qrImageData: '' })}>Remove</button> : null}
+                {form.qrImageData ? <button type="button" className="min-h-11 px-2 text-sm text-ink-600 hover:text-danger" onClick={() => setForm({ ...form, qrImageData: '' })}>Remove</button> : null}
               </div>
             </Field>
             <Field label="QR picture link (optional)" error={errors.qrImageUrl} hint="Used only when there is no UPI ID and no uploaded picture."><Input type="url" value={form.qrImageUrl} onChange={set('qrImageUrl')} placeholder="https://…" /></Field>

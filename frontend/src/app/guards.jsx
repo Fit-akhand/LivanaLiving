@@ -35,8 +35,8 @@ export function ProtectedRoute() {
 export function StaffAppGate() {
   const user = useAuthStore((s) => s.user)
 
-  // Residents and accountants have pages of their own.
-  if (user?.role === ROLES.TENANT || user?.role === ROLES.ACCOUNTANT) {
+  // Residents, accountants and the admin have pages of their own.
+  if ([ROLES.TENANT, ROLES.ACCOUNTANT, ROLES.PLATFORM_ADMIN].includes(user?.role)) {
     return <Navigate to={homePath(user.role)} replace />
   }
 
@@ -51,6 +51,13 @@ export function AppGate({ role }) {
   }
 
   return <Outlet />
+}
+
+export function OnlyFor({ role, other, children }) {
+  const user = useAuthStore((s) => s.user)
+  const status = useAuthStore((s) => s.status)
+  if (status === 'loading' || status === 'idle') return <Boot />
+  return user?.role === role ? children : other
 }
 
 export function RoleRoute({ roles, permission }) {

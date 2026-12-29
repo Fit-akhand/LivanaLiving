@@ -55,7 +55,9 @@ export const protect = async (req, res, next) => {
       })
     }
 
-    if (user.role === 'ACCOUNTANT' && accountantRefused(req.originalUrl)) {
+    // The admin has one page and no business data. An accountant has the accounts pages only.
+    const adminRefused = user.role === 'PLATFORM_ADMIN' && !/^\/api\/(admin(\/|$)|auth\/me\/?$)/i.test(req.originalUrl.split('?')[0])
+    if (adminRefused || (user.role === 'ACCOUNTANT' && accountantRefused(req.originalUrl))) {
       return res.status(403).json({
         success: false,
         message: 'You do not have permission to perform this action.',

@@ -1,5 +1,6 @@
 import express from 'express'
 import { z } from 'zod'
+import { onlinePaymentsOn } from '../middlewares/appControlMiddleware.js'
 import { protect } from '../middlewares/authMiddleware.js'
 import { validate } from '../middlewares/validateMiddleware.js'
 import {
@@ -9,9 +10,9 @@ import {
 const router = express.Router()
 const id = z.string().regex(/^[a-f\d]{24}$/i)
 
-router.get('/config', protect, (_req, res) => res.status(200).json({ success: true, data: getGatewayConfig() }))
+router.get('/config', protect, (req, res) => res.status(200).json({ success: true, data: req.appState.onlinePayments ? getGatewayConfig() : { enabled: false, keyId: null } }))
 
-router.post('/orders', protect, validate(z.object({ rentDueId: id }).strict()), async (req, res, next) => {
+router.post('/orders', onlinePaymentsOn, protect, validate(z.object({ rentDueId: id }).strict()), async (req, res, next) => {
   try {
     res.status(201).json({ success: true, data: await createGatewayOrder({ user: req.user, rentDueId: req.body.rentDueId }) })
   } catch (error) { next(error) }

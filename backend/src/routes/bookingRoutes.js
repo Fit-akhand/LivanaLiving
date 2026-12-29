@@ -1,6 +1,7 @@
 import express from 'express'
 import { z } from 'zod'
 
+import { bookingsOn } from '../middlewares/appControlMiddleware.js'
 import { protect } from '../middlewares/authMiddleware.js'
 import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import { handle, idParam, objectId, phoneField } from '../utils/http.js'
@@ -57,7 +58,7 @@ router.get('/beds', validateQuery(z.object({
   bookingId: objectId.optional(),
 })), handle((req) => bedOptions({ user: req.user, ...req.validatedQuery })))
 
-router.post('/', validate(z.object({
+router.post('/', bookingsOn, validate(z.object({
   propertyId: objectId,
   enquiryId: objectId.optional(),
   // How a walk-in reached you (used when there is no enquiry yet).

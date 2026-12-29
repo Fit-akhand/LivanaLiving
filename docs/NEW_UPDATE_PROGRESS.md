@@ -9,7 +9,7 @@
 - Phase 7: Cash with managers and End of day - Done
 - Phase 8: Accountant sign-in and checks - Done
 - Phase 9: Bank statement and month end - Done
-- Phase 10: Admin control, full check and going live - Working
+- Phase 10: Admin control, full check and going live - Done (going live waits for the owner's yes)
 
 ## Before going live
 - Phase 1: the owner reads the wording of /privacy and /terms (`frontend/src/pages/public/LegalPages.jsx`).
@@ -29,3 +29,5 @@
 - Phase 9: the owner adds each bank account by name in Accounts check, Bank (never the number). The accountant can then read statements.
 - Phase 9: nothing is locked until the accountant sends a month. The first month is the month of `ACCOUNTS_FROM`.
 - Phase 9: the new unique indexes are only on new, empty collections (bank lines, month ends). Nothing to check.
+- Phase 10: the plan is in `docs/GOING_LIVE.md`, and every item is in `docs/NEW_UPDATE_TABLE.md`.
+- Phase 10: agree in writing with the owner what is paused, and after how many days' notice, before `/admin` is ever used.

@@ -6,7 +6,9 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { queryClient } from "./queryClient";
 import { ToastViewport } from "../components/feedback/ToastViewport";
 import { useAuthStore } from "../store/authStore";
-import { keepSessionFresh, setUnauthorizedHandler } from "../services/apiClient";
+import { PauseGate } from "../components/ui/AppMode";
+import { heardStatus } from "../utils/appStatus";
+import { keepSessionFresh, setAppStateHandler, setUnauthorizedHandler } from "../services/apiClient";
 
 export function App() {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -15,6 +17,7 @@ export function App() {
 
   useEffect(() => {
     bootstrap();
+    setAppStateHandler(heardStatus);
     setUnauthorizedHandler(() => {
       if (useAuthStore.getState().user) logout();
     });
@@ -26,7 +29,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ErrorBoundary>
-          <AppRoutes />
+          <PauseGate><AppRoutes /></PauseGate>
         </ErrorBoundary>
         <ToastViewport />
       </BrowserRouter>
