@@ -80,6 +80,8 @@ const EmployeeDetailPage = lazyPage(() => import('../pages/employees/EmployeePag
 const EmployeeFormPage = lazyPage(() => import('../pages/employees/EmployeePages'), 'EmployeeFormPage')
 const EmployeeListPage = lazyPage(() => import('../pages/employees/EmployeePages'), 'EmployeeListPage')
 const PayrollPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'PayrollPage')
+const CashPage = lazyPage(() => import('../pages/finance/CashPage'), 'CashPage')
+const EndOfDayPage = lazyPage(() => import('../pages/finance/EndOfDayPage'), 'EndOfDayPage')
 const SalaryAdvancesPage = lazyPage(() => import('../pages/employees/SalaryAdvancesPage'), 'SalaryAdvancesPage')
 const PayslipPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'PayslipPage')
 const ReconcilePage = lazyPage(() => import('../pages/finance/ReconcilePage'), 'ReconcilePage')
@@ -221,6 +223,10 @@ export function AppRoutes() {
               <Route path="/employees" element={<EmployeeListPage />} />
               <Route path="/employees/:id" element={<EmployeeDetailPage />} />
               <Route path="/attendance" element={<AttendancePage />} />
+            </Route>
+            <Route element={<RoleRoute roles={[ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER]} />}>
+              <Route path="/cash" element={<CashPage />} />
+              <Route path="/end-of-day" element={<EndOfDayPage />} />
             </Route>
             <Route path="/notifications" element={<NotificationPage />} />
             <Route path="/notifications/:notificationId" element={<NotificationDetailPage />} />

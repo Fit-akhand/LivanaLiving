@@ -77,8 +77,10 @@ export const saveDeposit = async ({ user, tenantId, data, key = null }) => {
         if (!parts.length && existing.amount > 0) parts.push({ amount: existing.amount, method: existing.method, receivedOn: existing.receivedOn, recordedBy: existing.recordedBy })
         const change = data.amount - existing.amount
         const last = parts.at(-1)
-        if (!last) {
-          if (data.amount > 0) parts.push(receiptOf(user, data))
+        if (!last || (last.note === 'Booking token' && change > 0)) {
+          // Money on top of a booking token is new money, with its own day and person.
+          if (last) parts.push(receiptOf(user, { ...data, amount: change }))
+          else if (data.amount > 0) parts.push(receiptOf(user, data))
         } else if (last.amount + change > 0) Object.assign(last, { amount: last.amount + change, method: data.method, receivedOn: data.receivedOn })
         else if (parts.length === 1) parts.pop()
         else throw fail(`This security came in ${parts.length} parts. The total cannot go below ₹${existing.amount - last.amount + 1} here.`, 409)

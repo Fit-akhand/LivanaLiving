@@ -17,6 +17,8 @@ export const NAV_GROUPS = [
       { to: '/payments', label: 'Payments', permission: PERMISSIONS.VIEW_PAYMENTS },
       { to: '/advances', label: 'Advance rent', permission: PERMISSIONS.VIEW_PAYMENTS, roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/expenses', label: 'Expenses', permission: PERMISSIONS.VIEW_EXPENSES },
+      { to: '/cash', label: 'Cash', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
+      { to: '/end-of-day', label: 'End of day', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/reconcile', label: 'Bank matching', permission: PERMISSIONS.VERIFY_PAYMENTS },
       { to: '/deposits', label: 'Deposits', roles: [ROLES.BUSINESS_OWNER] },
     ],

@@ -262,6 +262,7 @@ export function NotificationDetailPage() {
       <Card className="p-6">
         <p>{n?.message || n?.body}</p>
         <p className="mt-4 text-sm text-ink-400">{formatDateTime(n?.createdAt)}</p>
+        {String(n?.data?.link || '').startsWith('/') ? <Link to={n.data.link} className="mt-4 inline-block"><Button variant="secondary">Open</Button></Link> : null}
       </Card>
     </div>
   )

@@ -6,8 +6,8 @@
 - Phase 4: Complaints, reminders, meals, room list, Excel import - Done
 - Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Done
 - Phase 6: Employees, advances and salary entries - Done
-- Phase 7: Cash with managers and End of day - Not started
-- Phase 8: Accountant sign-in and checks - Not started
+- Phase 7: Cash with managers and End of day - Done
+- Phase 8: Accountant sign-in and checks - Working
 - Phase 9: Bank statement and month end - Not started
 - Phase 10: Admin control, full check and going live - Not started
 
@@ -23,3 +23,4 @@
 - Phase 6: with the owner's yes, run `backend/scripts/addManagersToEmployees.js` on the live database: first as it is (it only looks), then with `--apply`. It gives each manager one employee record. Then write each manager's salary and joining date.
 - Phase 6: `checkBeforeIndexes.js` also counts sign-ins with two employee records. It must be 0.
 - Phase 6: "Mark attendance" now also shows employees' personal details and documents. Check which managers have it.
+- Phase 7: open Cash and press "Start counting" for each manager, with the day and the cash they held that morning. Until then nothing is counted.

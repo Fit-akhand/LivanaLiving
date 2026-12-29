@@ -20,6 +20,33 @@ const mutate = async (method, url, body, ...keys) =>
 const saveMoney = async (key, method, url, body, ...keys) =>
   pickData(unwrap(await apiClient[method](url, body, key ? { headers: { 'Idempotency-Key': key } } : undefined)), ...flattenKeys(keys))
 
+// Fetches a file with the sign-in and saves it under the name the server gave.
+const saveBlob = async (url, params, fallback) => {
+  const response = await apiClient.get(url, { params, responseType: 'blob' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(response.data)
+  link.download = /filename="([^"]+)"/.exec(response.headers['content-disposition'] || '')?.[1] || fallback
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+}
+
+export const cashApi = {
+  everyone: () => get('/cash'),
+  book: (params) => get('/cash/book', params),
+  start: (managerId, body) => mutate('put', `/cash/start/${managerId}`, body),
+  handOver: (body, key) => saveMoney(key, 'post', '/cash/handovers', body),
+  answer: (id, body) => mutate('post', `/cash/handovers/${id}/answer`, body),
+}
+
+export const endOfDayApi = {
+  list: (params) => get('/end-of-day', params),
+  get: (propertyId, params) => get(`/end-of-day/${propertyId}`, params),
+  close: (propertyId, body, key) => saveMoney(key, 'post', `/end-of-day/${propertyId}/close`, body),
+  excel: (propertyId, day) => saveBlob(`/end-of-day/${propertyId}/excel`, { day }, `end-of-day-${day}.xlsx`),
+}
+
 export const propertyApi = {
   list: () => getList('/properties', undefined, 'properties'),
   cards: () => getList('/properties/cards', undefined, 'properties'),
@@ -466,14 +493,7 @@ export const roomListApi = {
 // Residents from an Excel or CSV sheet.
 export const importApi = {
   template: async (propertyId) => {
-    const response = await apiClient.get(`/import/${propertyId}/template`, { responseType: 'blob' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(response.data)
-    link.download = /filename="([^"]+)"/.exec(response.headers['content-disposition'] || '')?.[1] || 'residents.xlsx'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+    await saveBlob(`/import/${propertyId}/template`, undefined, 'residents.xlsx')
   },
   check: (propertyId, file) => sendFile(`/import/${propertyId}/check`, file),
   add: async (propertyId, rows) => pickData(unwrap(await apiClient.post(`/import/${propertyId}`, { rows }, { timeout: 120000 }))),

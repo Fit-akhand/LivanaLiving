@@ -18,6 +18,7 @@ const PROTECTED = [
   [/^\/api\/bookings\/[^/]+\/(receipts|move-in)/, 'record money for a booking'],
   [/^\/api\/enquiries\/[^/]+\/referral\//, 'give referral rewards'],
   [/^\/api\/employees\b/, 'change employees, their pay or their documents'],
+  [/^\/api\/(cash|end-of-day)\b/, 'record cash or close a day'],
   [/^\/api\/(payroll|gateway)\b/, 'pay salaries or take payments'],
   [/^\/api\/(managers|staff)\b/, 'add or change managers and staff'],
   [/^\/api\/account-deletions\b/, 'answer account deletion requests'],

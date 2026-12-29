@@ -188,10 +188,12 @@ const PACKAGE = 'http://schemas.openxmlformats.org/package/2006'
 // pages: [{ name, widths, rows: [[text]], choices: [{ column, options }], blankRows }]. The first row is the heading.
 // Every cell is kept as text, so a date or a mobile number stays exactly as it was typed.
 export const writeSheet = (pages) => {
-  const page = ({ widths, rows, choices = [], blankRows = 0 }) => {
+  const page = ({ widths, rows, choices = [], blankRows = 0, numbers = false }) => {
     const all = [...rows, ...Array.from({ length: blankRows }, () => widths.map(() => ''))]
     const body = all.map((cells, r) => `<row r="${r + 1}">${cells.map((value, c) => {
       const at = `r="${columnName(c)}${r + 1}" s="${r ? 1 : 2}"`
+      // Amounts that can be added up in the sheet.
+      if (numbers && typeof value === 'number') return `<c r="${columnName(c)}${r + 1}" s="0"><v>${value}</v></c>`
       return value === '' || value == null ? `<c ${at}/>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${safe(value)}</t></is></c>`
     }).join('')}</row>`).join('')
     const lists = choices.map(({ column, options }) => `<dataValidation type="list" allowBlank="1" sqref="${columnName(column)}2:${columnName(column)}${all.length}"><formula1>"${safe(options.join(','))}"</formula1></dataValidation>`)

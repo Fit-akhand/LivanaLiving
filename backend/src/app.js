@@ -30,6 +30,7 @@ import jobRoutes from './routes/jobRoutes.js'
 import financeSettingsRoutes from './routes/financeSettingsRoutes.js'
 import gatewayRoutes from './routes/gatewayRoutes.js'
 import { receiptRouter, depositRouter } from './routes/receiptDepositRoutes.js'
+import { cashRouter, endOfDayRouter } from './routes/cashRoutes.js'
 import { employeeRouter, attendanceRouter, payrollRouter } from './routes/employeeRoutes.js'
 import residentRoutes from './routes/residentRoutes.js'
 import foodMenuRoutes from './routes/foodMenuRoutes.js'
@@ -285,6 +286,8 @@ app.use('/api/guest-passes', guestPassRoutes)
 app.use('/api/room-lists', roomListRoutes)
 app.use('/api/import', importRoutes)
 app.use('/api/advances', advanceRoutes)
+app.use('/api/cash', cashRouter)
+app.use('/api/end-of-day', endOfDayRouter)
 
 app.use(notFoundHandler)
 app.use(errorHandler)
