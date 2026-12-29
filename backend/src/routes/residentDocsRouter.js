@@ -6,6 +6,7 @@ import { handle, objectId } from '../utils/http.js'
 import { findKycDocument, kycView, submitResidentForm, updateKycDetails } from '../services/kycService.js'
 import { sendKycFile } from '../services/kycStorage.js'
 import { CONSENT_TEXT, getResidentDocument, listResidentDocuments, renderDeclaration, signAsTenant } from '../services/signingService.js'
+import { answerRoomList, residentRoomLists, residentRoomPhoto } from '../services/roomListService.js'
 import { maskPhone } from '../services/tenantLinkService.js'
 import Organization from '../models/Organization.js'
 import { ID_TYPES } from '../models/Tenant.js'
@@ -90,6 +91,21 @@ export const residentDocsRouter = ({ resolveTenant, verifiedBy }) => {
   })
 
   router.post('/kyc/submit', validate(signSchema), handle(withTenant((tenant, req) => submitResidentForm(tenant, req.body, context(req, tenant))), { message: 'Your resident form has been submitted.' }))
+
+  // The list of things in the room: look at it, then agree or say what is wrong.
+  const kindOf = (req) => z.enum(['IN', 'OUT']).parse(req.params.kind)
+  router.get('/room-lists', handle(withTenant(async (tenant) => ({ lists: await residentRoomLists(tenant) }))))
+  router.post('/room-lists/:kind/answer', validate(z.object({
+    agree: z.boolean(), note: z.string().trim().max(500).optional(), revision: z.number().int().min(1),
+  }).strict()), handle(withTenant((tenant, req) => answerRoomList(tenant, kindOf(req), req.body, verifiedBy)), { message: 'Thank you.' }))
+  router.get('/room-lists/:kind/items/:itemId/photo', async (req, res, next) => {
+    try {
+      objectId.parse(req.params.itemId)
+      await sendKycFile(res, await residentRoomPhoto(await resolveTenant(req), kindOf(req), req.params.itemId))
+    } catch (error) {
+      next(error)
+    }
+  })
 
   router.get('/documents/:docId', handle(withTenant((tenant, req) => {
     objectId.parse(req.params.docId)

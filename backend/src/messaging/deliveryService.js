@@ -24,7 +24,7 @@ const typeEnabled = (settings, type) => {
 // `to` is { phone, email }. `dedupeKey` makes a repeat call for the same event a no-op.
 // Failures are logged, never thrown, so a messaging problem cannot break the action that triggered it.
 // `redact` lists private values (such as one-time links) that are sent but kept out of the message log.
-export const deliver = async ({ organization, property = null, tenant = null, user = null, type, vars = {}, to, dedupeKey = null, force = [], redact = [] }) => {
+export const deliver = async ({ organization, property = null, tenant = null, user = null, type, vars = {}, to, dedupeKey = null, force = [], redact = [], byHand = false }) => {
   const results = []
   try {
     // Nothing is ever sent for a demo organisation.
@@ -37,7 +37,8 @@ export const deliver = async ({ organization, property = null, tenant = null, us
     }
 
     const settings = await getSettings(organization)
-    if (!typeEnabled(settings, type)) return results
+    // Switching the automatic ones off does not stop a person sending one by hand.
+    if (!byHand && !typeEnabled(settings, type)) return results
 
     const channels = CHANNELS.filter((c) => force.includes(c) || channelEnabled(settings, c))
     for (const channel of channels) {

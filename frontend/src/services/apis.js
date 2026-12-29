@@ -123,6 +123,8 @@ export const onboardingApi = {
 }
 
 export const rentApi = {
+  toRemind: (params) => get('/rent/reminders', params),
+  remind: (tenantIds) => mutate('post', '/rent/reminders', { tenantIds }),
   plans: (params) => getList('/rent/plans', params, 'rentPlans'),
   createPlan: (body) => mutate('post', '/rent/plans', body, 'rentPlan'),
   generateDue: (planId, body) => mutate('post', `/rent/plans/${planId}/due`, body, 'rentDue'),
@@ -201,6 +203,18 @@ export const advanceApi = {
 }
 
 export const complaintApi = {
+  page: async (params) => {
+    const { complaints, pages, ...rest } = await get('/complaints/page', params)
+    return { ...rest, rows: complaints, more: rest.page < pages }
+  },
+  message: async (id, { text, photo }) => {
+    const form = new FormData()
+    form.append('text', text)
+    if (photo) form.append('file', await compressImage(photo))
+    return sendForm(`/complaints/${id}/messages`, form)
+  },
+  photoUrl: (id, eventId) => `${apiClient.defaults.baseURL}/complaints/${id}/photos/${eventId}`,
+  answer: (id, body) => mutate('post', `/complaints/${id}/answer`, body),
   list: async (params) => {
     const payload = unwrap(await apiClient.get('/complaints', { params }))
     return asArray(payload, 'complaints')
@@ -349,7 +363,7 @@ export const notificationSettingsApi = {
   update: (body) => mutate('put', '/notification-settings', body),
   test: (body) => mutate('post', '/notification-settings/test', body),
   runNow: () => mutate('post', '/notification-settings/run-now', {}),
-  logs: (limit = 50) => getList('/notification-settings/logs', { limit }, 'logs'),
+  logs: (params) => getList('/notification-settings/logs', { limit: 50, ...params }, 'logs'),
 }
 
 export const employeeApi = {
@@ -411,11 +425,44 @@ export const depositApi = {
 }
 
 // Uploads one file with its kind. The browser sets the multipart boundary itself.
+const sendForm = async (url, form) => pickData(unwrap(await apiClient.post(url, form, { headers: { 'Content-Type': undefined }, timeout: 60000 })))
+
 const upload = async (url, kind, file) => {
   const form = new FormData()
   form.append('kind', kind)
   form.append('file', file)
-  return pickData(unwrap(await apiClient.post(url, form, { headers: { 'Content-Type': undefined }, timeout: 60000 })))
+  return sendForm(url, form)
+}
+
+const sendFile = (url, file) => {
+  const form = new FormData()
+  form.append('file', file)
+  return sendForm(url, form)
+}
+
+// What is in a resident's room: kind is 'IN' (move-in) or 'OUT' (leaving).
+const roomListAt = (tenantId, kind) => `/room-lists/${tenantId}/${kind.toLowerCase()}`
+export const roomListApi = {
+  get: (tenantId) => get(`/room-lists/${tenantId}`),
+  save: (tenantId, kind, body) => mutate('put', roomListAt(tenantId, kind), body),
+  photo: async (tenantId, kind, itemId, file) => sendFile(`${roomListAt(tenantId, kind)}/items/${itemId}/photo`, await compressImage(file)),
+  photoUrl: (tenantId, kind, itemId, version = 0) => `${apiClient.defaults.baseURL}${roomListAt(tenantId, kind)}/items/${itemId}/photo?v=${version}`,
+}
+
+// Residents from an Excel or CSV sheet.
+export const importApi = {
+  template: async (propertyId) => {
+    const response = await apiClient.get(`/import/${propertyId}/template`, { responseType: 'blob' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(response.data)
+    link.download = /filename="([^"]+)"/.exec(response.headers['content-disposition'] || '')?.[1] || 'residents.xlsx'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+  },
+  check: (propertyId, file) => sendFile(`/import/${propertyId}/check`, file),
+  add: async (propertyId, rows) => pickData(unwrap(await apiClient.post(`/import/${propertyId}`, { rows }, { timeout: 120000 }))),
 }
 
 export const kycApi = {
@@ -452,6 +499,7 @@ export const templateApi = {
 export const foodMenuApi = {
   get: (propertyId) => get(`/food-menu/${propertyId}`),
   save: (propertyId, body) => mutate('put', `/food-menu/${propertyId}`, body),
+  count: (propertyId, day) => get(`/food-menu/${propertyId}/count`, { day }),
 }
 
 export const enquiryApi = {
@@ -485,6 +533,8 @@ export const residentApi = {
   askAccountDeletion: (body) => mutate('post', '/me/account-deletion', body),
   withdrawAccountDeletion: () => apiClient.delete('/me/account-deletion').then((r) => pickData(unwrap(r))),
   foodMenu: () => get('/me/food-menu'),
+  meals: () => get('/me/meals'),
+  saveMeals: (body) => mutate('put', '/me/meals', body),
   extension: () => get('/me/extension'),
   askExtension: (body) => mutate('post', '/me/extension', body),
   withdrawExtension: () => apiClient.delete('/me/extension').then((r) => pickData(unwrap(r))),
@@ -514,6 +564,9 @@ export const residentDocsApi = (base) => ({
   submit: (body) => mutate('post', `${base}/kyc/submit`, body),
   document: (docId) => get(`${base}/documents/${docId}`),
   sign: (docId, body) => mutate('post', `${base}/documents/${docId}/sign`, body),
+  roomLists: () => get(`${base}/room-lists`),
+  answerRoomList: (kind, body) => mutate('post', `${base}/room-lists/${kind}/answer`, body),
+  roomPhotoUrl: (kind, itemId, version) => `${apiClient.defaults.baseURL}${base}/room-lists/${kind}/items/${itemId}/photo?v=${version}`,
 })
 
 export const publicApi = {

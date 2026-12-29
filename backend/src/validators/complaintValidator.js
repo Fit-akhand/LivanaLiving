@@ -87,6 +87,7 @@ export const createComplaintSchema = z.object({
 |--------------------------------------------------------------------------
 */
 
+// Status and who handles it have their own requests, which check the step and write it down.
 export const updateComplaintSchema = z
   .object({
     title: z
@@ -106,17 +107,6 @@ export const updateComplaintSchema = z
     category: categorySchema.optional(),
 
     priority: prioritySchema.optional(),
-
-    status: statusSchema.optional(),
-
-    assignedTo: objectIdSchema.nullable().optional(),
-
-    resolutionNotes: z
-      .string()
-      .trim()
-      .max(1000)
-      .nullable()
-      .optional(),
   })
   .refine(
     (data) => Object.keys(data).length > 0,
@@ -163,3 +153,14 @@ export const changeComplaintStatusSchema = z.object({
     .nullable()
     .optional(),
 })
+
+export const complaintPageQuerySchema = z.object({
+  tab: z.enum(['OPEN', 'LATE', 'WAITING', 'ALL']).optional(),
+  page: z.coerce.number().int().min(1).max(10000).optional(),
+  propertyId: objectIdSchema.optional(),
+}).strict()
+
+export const answerComplaintSchema = z.object({
+  fixed: z.boolean({ message: 'Choose yes or no.' }),
+  note: z.string().trim().max(500).optional(),
+}).strict()

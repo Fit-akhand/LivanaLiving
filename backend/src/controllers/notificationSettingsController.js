@@ -5,6 +5,7 @@ import User from '../models/User.js'
 import { deliver, getSettings } from '../messaging/deliveryService.js'
 import { CHANNELS } from '../messaging/messenger.js'
 import { templateCatalogue } from '../messaging/whatsappTemplates.js'
+import { NOT_DELIVERED, refreshDelivery } from '../messaging/deliveryStatus.js'
 import { runDailyJobs } from '../jobs/dailyJobs.js'
 
 const ok = (res, data, message) => res.status(200).json({ success: true, message, data })
@@ -68,8 +69,13 @@ export const runRemindersNow = async (req, res, next) => {
 
 export const getMessageLogs = async (req, res, next) => {
   try {
+    await refreshDelivery(req.user.organization)
     const limit = Math.min(Number(req.query.limit) || 50, 200)
-    const logs = await MessageLog.find({ organization: req.user.organization })
+    const logs = await MessageLog.find({
+      organization: req.user.organization,
+      // Not sent, or sent and then not delivered.
+      ...(req.query.notDelivered === 'true' ? { $or: [{ status: { $ne: 'SENT' } }, { delivery: { $in: NOT_DELIVERED } }] } : {}),
+    })
       .sort({ createdAt: -1 }).limit(limit)
       .populate('tenant', 'name').select('-dedupeKey').lean()
     ok(res, { logs })

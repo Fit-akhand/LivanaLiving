@@ -14,6 +14,9 @@ const PrivacyPage = lazyPage(() => import('../pages/public/LegalPages'), 'Privac
 const TermsPage = lazyPage(() => import('../pages/public/LegalPages'), 'TermsPage')
 const DeletionRequestsPage = lazyPage(() => import('../pages/settings/DeletionRequestsPage'), 'DeletionRequestsPage')
 const PaymentSettingsPage = lazyPage(() => import('../pages/finance/PaymentSettingsPage'), 'PaymentSettingsPage')
+const RemindersPage = lazyPage(() => import('../pages/finance/RemindersPage'), 'RemindersPage')
+const RoomThingsPage = lazyPage(() => import('../pages/people/RoomListPage'), 'RoomThingsPage')
+const ImportPage = lazyPage(() => import('../pages/people/ImportPage'), 'ImportPage')
 const PricingPage = lazyPage(() => import('../pages/pricing/PricingPage'), 'PricingPage')
 const AcceptTenantPage = lazyPage(() => import('../pages/auth/AuthPages'), 'AcceptTenantPage')
 const ActivateManagerPage = lazyPage(() => import('../pages/auth/AuthPages'), 'ActivateManagerPage')
@@ -53,9 +56,9 @@ const RentPlanCreatePage = lazyPage(() => import('../pages/finance/FinancePages'
 const AnnouncementDetailPage = lazyPage(() => import('../pages/ops/OpsPages'), 'AnnouncementDetailPage')
 const AnnouncementFormPage = lazyPage(() => import('../pages/ops/OpsPages'), 'AnnouncementFormPage')
 const AnnouncementListPage = lazyPage(() => import('../pages/ops/OpsPages'), 'AnnouncementListPage')
-const ComplaintDetailPage = lazyPage(() => import('../pages/ops/OpsPages'), 'ComplaintDetailPage')
+const ComplaintDetailPage = lazyPage(() => import('../pages/ops/ComplaintPages'), 'ComplaintDetailPage')
 const ComplaintFormPage = lazyPage(() => import('../pages/ops/OpsPages'), 'ComplaintFormPage')
-const ComplaintListPage = lazyPage(() => import('../pages/ops/OpsPages'), 'ComplaintListPage')
+const ComplaintListPage = lazyPage(() => import('../pages/ops/ComplaintPages'), 'ComplaintListPage')
 const NotificationDetailPage = lazyPage(() => import('../pages/ops/OpsPages'), 'NotificationDetailPage')
 const NotificationPage = lazyPage(() => import('../pages/ops/OpsPages'), 'NotificationPage')
 const ManagerDetailPage = lazyPage(() => import('../pages/team/TeamPages'), 'ManagerDetailPage')
@@ -86,7 +89,7 @@ const DepositListPage = lazyPage(() => import('../pages/people/DepositPages'), '
 const SettlementPage = lazyPage(() => import('../pages/people/DepositPages'), 'SettlementPage')
 const NotificationSettingsPage = lazyPage(() => import('../pages/settings/NotificationSettingsPage'), 'NotificationSettingsPage')
 const TenantAnnouncementsPage = lazyPage(() => import('../pages/tenant/TenantPages'), 'TenantAnnouncementsPage')
-const TenantComplaintsPage = lazyPage(() => import('../pages/tenant/TenantPages'), 'TenantComplaintsPage')
+const TenantComplaintsPage = lazyPage(() => import('../pages/ops/ComplaintPages'), 'TenantComplaintsPage')
 const TenantNotificationsPage = lazyPage(() => import('../pages/tenant/TenantPages'), 'TenantNotificationsPage')
 const TenantPaymentsPage = lazyPage(() => import('../pages/tenant/TenantPages'), 'TenantPaymentsPage')
 const TenantProfilePage = lazyPage(() => import('../pages/tenant/TenantPages'), 'TenantProfilePage')
@@ -195,6 +198,7 @@ export function AppRoutes() {
               <Route path="/public-page" element={<ListingPage />} />
               <Route path="/prices" element={<PricingPage />} />
               <Route path="/deposits" element={<DepositListPage />} />
+              <Route path="/import" element={<ImportPage />} />
               <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
             </Route>
             <Route element={<RoleRoute permission={PERMISSIONS.MANAGE_PAYROLL} />}>
@@ -239,6 +243,7 @@ export function AppRoutes() {
               <Route path="/tenants/:tenantId" element={<TenantDetailPage />} />
               <Route path="/tenants/:tenantId/edit" element={<TenantFormPage mode="edit" />} />
               <Route path="/tenants/:tenantId/settlement" element={<SettlementPage />} />
+              <Route path="/tenants/:tenantId/room-list/:kind" element={<RoomThingsPage />} />
               <Route path="/tenants/:tenantId/onboarding" element={<OnboardingPage />} />
               <Route path="/tenants/:tenantId/sign" element={<SignAgreementPage />} />
             </Route>
@@ -275,6 +280,7 @@ export function AppRoutes() {
             <Route element={<RoleRoute permission={PERMISSIONS.VIEW_DUES} />}>
               <Route path="/rent" element={<RentPage />} />
               <Route path="/rent/plans/new" element={<RentPlanCreatePage />} />
+              <Route path="/rent/reminders" element={<RemindersPage />} />
               <Route path="/rent/:rentDueId" element={<RentDueDetailPage />} />
             </Route>
 
@@ -335,6 +341,7 @@ export function AppRoutes() {
             <Route path="/tenant/payments" element={<TenantPaymentsPage />} />
             <Route path="/tenant/receipts/:paymentId" element={<ReceiptPage />} />
             <Route path="/tenant/complaints" element={<TenantComplaintsPage />} />
+            <Route path="/tenant/complaints/:complaintId" element={<ComplaintDetailPage />} />
             <Route path="/tenant/announcements" element={<TenantAnnouncementsPage />} />
             <Route path="/tenant/notifications" element={<TenantNotificationsPage />} />
             <Route path="/tenant/profile" element={<TenantProfilePage />} />

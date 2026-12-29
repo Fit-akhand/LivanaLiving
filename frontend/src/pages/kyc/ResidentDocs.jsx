@@ -10,6 +10,7 @@ import { kycBody, kycForm, KycFields } from '../../components/docs/KycFields'
 import { KycUploads } from '../../components/docs/KycUploads'
 import { SignPanel } from '../../components/docs/SignPanel'
 import { ExtendCard } from '../../components/docs/ExtendCard'
+import { ResidentRoomLists } from '../people/RoomListPage'
 import { toast } from '../../store/toastStore'
 import { formatDate } from '../../utils/format'
 import { PublicMessage, PublicShell } from '../public/PublicShell'
@@ -75,6 +76,8 @@ function ResidentDocsHome({ api, docPath }) {
           <Link to={docPath(d._id)}><Button size="lg">Read and sign</Button></Link>
         </Card>
       ))}
+
+      <ResidentRoomLists api={api} />
 
       {state ? (
         <Card className="flex items-start gap-3 p-5">

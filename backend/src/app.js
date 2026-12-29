@@ -44,6 +44,8 @@ import enquiryRoutes from './routes/enquiryRoutes.js'
 import publicRoutes from './routes/publicRoutes.js'
 import kycRoutes from './routes/kycRoutes.js'
 import { documentRouter, templateRouter } from './routes/documentRoutes.js'
+import roomListRoutes from './routes/roomListRoutes.js'
+import importRoutes from './routes/importRoutes.js'
 import guestPassRoutes from './routes/guestPassRoutes.js'
 import advanceRoutes from './routes/advanceRoutes.js'
 
@@ -280,6 +282,8 @@ app.use('/api/tenants', kycRoutes)
 app.use('/api/documents', documentRouter)
 app.use('/api/document-templates', templateRouter)
 app.use('/api/guest-passes', guestPassRoutes)
+app.use('/api/room-lists', roomListRoutes)
+app.use('/api/import', importRoutes)
 app.use('/api/advances', advanceRoutes)
 
 app.use(notFoundHandler)

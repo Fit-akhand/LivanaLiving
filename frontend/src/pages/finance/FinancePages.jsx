@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { BellRing, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -96,14 +96,15 @@ export function RentPage() {
     <div>
       <PageHeader
         title="Rent"
-        actions={
-          can(user, PERMISSIONS.ADD_DUES) ? (
-            <div className="flex flex-wrap gap-2">
+        actions={<>
+          {can(user, PERMISSIONS.COLLECT_RENT) ? <Link to="/rent/reminders"><Button variant="secondary"><BellRing size={16} aria-hidden="true" /> Send reminders</Button></Link> : null}
+          {can(user, PERMISSIONS.ADD_DUES) ? (
+            <>
               <Button variant="secondary" onClick={() => setGenOpen(true)}>Generate monthly dues</Button>
               <Link to="/rent/plans/new"><Button><Plus size={16} aria-hidden="true" /> New rent plan</Button></Link>
-            </div>
-          ) : null
-        }
+            </>
+          ) : null}
+        </>}
       />
       <Modal open={genOpen} onClose={() => setGenOpen(false)} title="Generate monthly dues">
         <div className="grid gap-4">

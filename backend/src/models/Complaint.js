@@ -1,4 +1,16 @@
 import mongoose from 'mongoose'
+import proofSchema from './proofSchema.js'
+
+// Everything that happened on a complaint, oldest first: what was said, photos, and every change.
+const eventSchema = new mongoose.Schema({
+  kind: { type: String, enum: ['CREATED', 'MESSAGE', 'STATUS', 'ASSIGNED', 'CHANGED', 'FIXED_YES', 'FIXED_NO'], required: true },
+  text: { type: String, trim: true, maxlength: 1000, default: null },
+  photo: { type: proofSchema, default: undefined },
+  by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  byName: { type: String, default: null },
+  byResident: { type: Boolean, default: false },
+  at: { type: Date, default: Date.now },
+})
 
 const complaintSchema = new mongoose.Schema(
   {
@@ -16,24 +28,25 @@ const complaintSchema = new mongoose.Schema(
       index: true,
     },
 
+    // Empty for a complaint about the building.
     tenant: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Tenant',
-      required: true,
+      default: null,
       index: true,
     },
 
     room: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Room',
-      required: true,
+      default: null,
       index: true,
     },
 
     bed: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Bed',
-      required: true,
+      default: null,
       index: true,
     },
 
@@ -123,6 +136,13 @@ const complaintSchema = new mongoose.Schema(
       maxlength: 1000,
       default: null,
     },
+
+    // When the time to fix began: set again when the resident says it is not fixed. Empty means createdAt.
+    clockFrom: { type: Date, default: null },
+    reopened: { type: Number, default: 0 },
+    closedAt: { type: Date, default: null },
+    // Left out of lists; read only for one complaint.
+    events: { type: [eventSchema], default: undefined, select: false },
   },
   {
     timestamps: true,

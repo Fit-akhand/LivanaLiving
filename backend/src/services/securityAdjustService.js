@@ -5,6 +5,7 @@ import SecurityAdjustRequest from '../models/SecurityAdjustRequest.js'
 import Tenant from '../models/Tenant.js'
 import { PERMISSIONS } from '../constants/permissions.js'
 import { createError, notifyStaff, tenantForUser } from './access.js'
+import { chargesOf, leavingList } from './roomListService.js'
 import { createNotifications } from './notificationService.js'
 import {
   assertDepositAccess,
@@ -22,7 +23,7 @@ const summaryFor = async (tenant, deposit, keepSecurity = false) => {
   const dues = await openDuesForSettlement(tenant.organization, tenant._id)
   const depositAmount = remainingDepositOf(deposit)
   const forfeit = mustForfeit(tenant, keepSecurity)
-  const calc = buildSettlement({ depositAmount, dues, deductions: [], forfeit })
+  const calc = buildSettlement({ depositAmount, dues, deductions: chargesOf(await leavingList(tenant._id)), forfeit })
   return {
     depositAmount,
     originalAmount: deposit.amount,

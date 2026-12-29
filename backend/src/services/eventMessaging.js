@@ -24,12 +24,12 @@ export const notifyComplaintCreated = (complaint) =>
     ])
     const recipientIds = [...new Set([String(org.owner), ...managers.map((m) => String(m.manager))])]
     const people = await User.find({ _id: { $in: recipientIds }, isDemo: { $ne: true } }).select('phone email').lean()
-    const vars = { property: property?.name, priority: complaint.priority, title: complaint.title, name: tenant?.name }
+    const vars = { property: property?.name, priority: complaint.priority, title: complaint.title, name: tenant?.name || 'the team' }
 
     if (await inAppOn(complaint.organization)) {
       await createNotifications({
         recipients: people.map((p) => p._id), organization: complaint.organization, property: complaint.property,
-        type: 'COMPLAINT_CREATED', title: 'New complaint', message: `${tenant?.name || 'A tenant'}: ${complaint.title}`,
+        type: 'COMPLAINT_CREATED', title: 'New complaint', message: `${tenant?.name || property?.name || 'Building'}: ${complaint.title}`,
         data: { complaintId: complaint._id },
       })
     }
@@ -57,7 +57,7 @@ export const notifyComplaintStatus = (complaint) =>
     await deliver({
       organization: complaint.organization, property: complaint.property, tenant: tenant._id, type: 'COMPLAINT_STATUS_CHANGED',
       vars: { name: tenant.name.split(' ')[0], title: complaint.title, status: complaint.status },
-      to: { phone: tenant.phone, email: tenant.email }, dedupeKey: `complaint-status:${complaint._id}:${complaint.status}`,
+      to: { phone: tenant.phone, email: tenant.email }, dedupeKey: `complaint-status:${complaint._id}:${complaint.status}${complaint.reopened ? `:${complaint.reopened}` : ''}`,
     })
   })
 

@@ -11,6 +11,7 @@ import { todayInIndia } from '../utils/passRules.js'
 import { isPhoto } from '../utils/photoCheck.js'
 import { deleteKycFile, saveKycFile } from './kycStorage.js'
 import { recordChange } from './changeLogService.js'
+import { chargesOf, leavingList } from './roomListService.js'
 import { saveOnce } from './saveOnce.js'
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode })
@@ -182,6 +183,8 @@ export const previewSettlement = async ({ user, tenantId, deductions = [], keepS
   const deposit = await Deposit.findOne({ tenant: tenantId })
   if (!deposit) throw fail('No security deposit is recorded for this tenant.', 404)
   const dues = await openDuesForSettlement(user.organization, tenantId)
+  const roomList = await leavingList(tenantId)
+  const roomCharges = chargesOf(roomList)
   const depositAmount = remainingDepositOf(deposit)
   const forfeit = mustForfeit(tenant, keepSecurity)
   return {
@@ -192,7 +195,10 @@ export const previewSettlement = async ({ user, tenantId, deductions = [], keepS
     forfeit,
     keepSecurity: Boolean(keepSecurity),
     dues,
-    ...buildSettlement({ depositAmount, dues, deductions, forfeit }),
+    // Damage written on the leaving list is always part of it.
+    roomCharges,
+    roomListStatus: roomList?.status || null,
+    ...buildSettlement({ depositAmount, dues, deductions: [...roomCharges, ...deductions], forfeit }),
   }
 }
 
@@ -212,7 +218,8 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
       if (deposit.status === 'SETTLED') throw fail('This deposit has already been settled.', 409)
 
       const dues = await openDuesForSettlement(user.organization, tenantId, session)
-      const result = buildSettlement({ depositAmount: remainingDepositOf(deposit), dues, deductions, forfeit: mustForfeit(tenant, keepSecurity) })
+      const taken = [...chargesOf(await leavingList(tenantId, session)), ...deductions]
+      const result = buildSettlement({ depositAmount: remainingDepositOf(deposit), dues, deductions: taken, forfeit: mustForfeit(tenant, keepSecurity) })
 
       // Rent paid out of the deposit is recorded as a normal verified payment, so dues, receipts and reports stay right.
       for (const adj of result.adjustments) {
@@ -232,7 +239,7 @@ export const settleDeposit = async ({ user, tenantId, deductions = [], refundMet
         settledOn: settledOn || todayInIndia(),
         rentAdjusted: result.rentAdjusted,
         forfeited: result.forfeited || 0,
-        deductions,
+        deductions: taken,
         deductionsTotal: result.deductionsTotal,
         refundAmount: result.refundAmount,
         refundMethod: result.refundAmount > 0 ? refundMethod || 'CASH' : null,

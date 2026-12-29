@@ -359,16 +359,16 @@ html[data-theme="dark"] .hero-gradient {
 }
 .sheet-body form > button[type="submit"]:last-child:not(:disabled) { position: sticky; bottom: 0; z-index: 5; }
 @media (max-width: 1023px) {
-  main form > div:last-child:has(> button[type="submit"]),
-  main form > button[type="submit"]:last-child:not(:disabled) {
+  main form:not(.stay-put) > div:last-child:has(> button[type="submit"]),
+  main form:not(.stay-put) > button[type="submit"]:last-child:not(:disabled) {
     position: sticky;
     bottom: calc(84px + env(safe-area-inset-bottom));
     z-index: 5;
   }
-  main form > div:last-child:has(> button[type="submit"]) {
+  main form:not(.stay-put) > div:last-child:has(> button[type="submit"]) {
     bottom: calc(68px + env(safe-area-inset-bottom));
     padding: .625rem 0;
     background: var(--color-card);
   }
-  html[data-theme="dark"] main form > div:last-child:has(> button[type="submit"]) { background: #0f1729; }
+  html[data-theme="dark"] main form:not(.stay-put) > div:last-child:has(> button[type="submit"]) { background: #0f1729; }
 }

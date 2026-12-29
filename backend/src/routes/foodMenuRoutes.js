@@ -2,9 +2,10 @@ import express from 'express'
 import { z } from 'zod'
 
 import { protect } from '../middlewares/authMiddleware.js'
-import { validate, validateParams } from '../middlewares/validateMiddleware.js'
+import { validate, validateParams, validateQuery } from '../middlewares/validateMiddleware.js'
 import { handle, idParam } from '../utils/http.js'
 import { getMenuForStaff, saveMenu } from '../services/foodMenuService.js'
+import { mealCount } from '../services/mealCountService.js'
 import { MENU_DAYS, MENU_MEALS } from '../models/FoodMenu.js'
 
 const router = express.Router()
@@ -23,6 +24,10 @@ const saveSchema = z.object({
 }).strict()
 
 router.get('/:propertyId', validateParams(idParam('propertyId')), handle((req) => getMenuForStaff({ user: req.user, propertyId: req.params.propertyId })))
+
+// How many will eat each meal on a day (tomorrow by default), and who will not.
+router.get('/:propertyId/count', validateParams(idParam('propertyId')), validateQuery(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a day.').optional() }).strict()),
+  handle((req) => mealCount({ user: req.user, propertyId: req.params.propertyId, day: req.validatedQuery.day })))
 
 router.put(
   '/:propertyId',

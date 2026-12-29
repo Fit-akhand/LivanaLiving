@@ -12,10 +12,13 @@ import FinanceSettings from '../models/FinanceSettings.js'
 import { computeLateFee } from '../services/lateFeeCalculator.js'
 import { createDuesForPlans } from '../services/rentService.js'
 import { useAllAdvances } from '../services/advanceService.js'
+import { daysUntil, inBatches, sendOne } from '../services/rentReminderService.js'
+import { todayInIndia } from '../utils/passRules.js'
 import { createNotifications } from '../services/notificationService.js'
 import { deliver, getSettings } from '../messaging/deliveryService.js'
 import { sendAgreementReminders, sendAgreementSummary } from '../services/agreementEndingService.js'
 
+const REMINDER_MS = 4 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -67,51 +70,30 @@ export const reminderKind = (diff, rent) => {
   return null
 }
 
-const sendRentReminders = async (organization, settings, today) => {
-  if (settings.rent?.enabled === false) return 0
+// The daily reminders, eight at once. One a day per person: the oldest bill that is due for one today.
+// Whoever is still waiting when the time is up is counted; running the daily tasks again sends those.
+const sendRentReminders = async (organization, settings, day, deadline) => {
+  const none = { sent: 0, waiting: 0 }
+  if (settings.rent?.enabled === false) return none
 
   const dues = await RentDue.find({ organization, status: { $in: ['PENDING', 'PARTIAL', 'OVERDUE'] } })
-    .populate('property', 'name')
-    .lean()
-  const tenants = new Map(
-    (await Tenant.find({ _id: { $in: dues.map((d) => d.tenant) }, status: { $ne: 'LEFT' } }).lean()).map((t) => [String(t._id), t])
-  )
+    .populate('property', 'name').sort({ dueDate: 1 }).lean()
+  const tenants = await Tenant.find({ _id: { $in: dues.map((d) => d.tenant) }, status: { $ne: 'LEFT' } }).lean()
 
-  let sent = 0
-  for (const due of dues) {
-    const tenant = tenants.get(String(due.tenant))
-    const balance = due.amount - (due.paidAmount || 0)
-    if (!tenant || balance <= 0) continue
-
-    const diff = Math.round((startOfDay(new Date(due.dueDate)) - today) / DAY_MS)
-    const type = reminderKind(diff, settings.rent)
-    if (!type) continue
-
-    const vars = {
-      name: tenant.name.split(' ')[0], property: due.property?.name || 'your PG', billingMonth: due.billingMonth,
-      balance, dueDate: due.dueDate, daysLeft: diff, daysOverdue: -diff,
-    }
-    const results = await deliver({
-      organization, property: due.property?._id, tenant: tenant._id, user: tenant.user || null, type, vars,
-      to: { phone: tenant.phone, email: tenant.email }, dedupeKey: `rent:${due._id}:${dayKey(today)}`,
-    })
-    sent += results.filter((r) => r.status === 'SENT').length
-
-    if (settings.channels?.inApp !== false && tenant.user) {
-      const already = await Notification.exists({ recipient: tenant.user, type, 'data.dueId': due._id, createdAt: { $gte: today } })
-      if (!already) {
-        await createNotifications({
-          recipients: [tenant.user], organization, property: due.property?._id, type,
-          title: type === 'RENT_OVERDUE' ? 'Rent overdue' : 'Rent reminder',
-          message: type === 'RENT_OVERDUE'
-            ? `Your rent of ₹${balance} for ${due.billingMonth} is ${-diff} day(s) overdue.`
-            : diff > 0 ? `Your rent of ₹${balance} for ${due.billingMonth} is due in ${diff} day(s).` : `Your rent of ₹${balance} for ${due.billingMonth} is due today.`,
-          data: { dueId: due._id },
-        })
-      }
-    }
+  const list = []
+  for (const tenant of tenants) {
+    const due = dues.find((d) => String(d.tenant) === String(tenant._id) && d.amount - (d.paidAmount || 0) > 0 && reminderKind(daysUntil(d.dueDate, day), settings.rent))
+    if (due) list.push({ tenant, due })
   }
-  return sent
+  let sent = 0
+  const waiting = await inBatches(list, async ({ tenant, due }) => {
+    const { result } = await sendOne({ organization, settings, tenant, due, today: day }).catch((error) => {
+      console.error('[jobs] a reminder failed:', error.message)
+      return { result: 'FAILED' }
+    })
+    if (result === 'SENT') sent += 1
+  }, { deadline })
+  return { sent, waiting }
 }
 
 const sendOwnerDigest = async (organization, owner, settings, today) => {
@@ -148,6 +130,8 @@ export const runDailyJobs = async ({ organizationId = null, now = new Date() } =
   const filter = organizationId ? { _id: organizationId } : {}
   const organizations = await Organization.find({ ...filter, status: 'ACTIVE' }).lean()
   const summary = []
+  // At most 4 minutes of reminders, then the rest of the work.
+  const deadline = Date.now() + REMINDER_MS
 
   for (const org of organizations) {
     const owner = await User.findById(org.owner)
@@ -163,7 +147,9 @@ export const runDailyJobs = async ({ organizationId = null, now = new Date() } =
       entry.lateFeesApplied = await applyLateFees(org._id, today)
       // Before reminders, so nobody is reminded about rent their advance covers.
       await useAllAdvances(org._id)
-      entry.remindersSent = await sendRentReminders(org._id, settings, today)
+      const reminders = await sendRentReminders(org._id, settings, todayInIndia(now), deadline)
+      entry.remindersSent = reminders.sent
+      entry.remindersWaiting = reminders.waiting
       entry.digestSent = await sendOwnerDigest(org._id, owner, settings, today)
       entry.agreementReminders = await sendAgreementReminders(org._id, settings, now)
       entry.agreementSummaries = await sendAgreementSummary(org._id, settings, now)

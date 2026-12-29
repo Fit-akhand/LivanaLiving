@@ -4,6 +4,7 @@ import { Modal } from '../../components/modals/Modal'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { foodMenuApi, propertyApi } from '../../services/apis'
 import { Button, Card, EmptyState, ErrorState, Field, PageHeader, Select, TableSkeleton } from '../../components/ui'
+import { MealCount } from './MealCount'
 import { MenuPoster } from '../../components/food/MenuPoster'
 import { printArea } from '../../utils/print'
 import { usePropertyStore } from '../../store/propertyStore'
@@ -132,6 +133,7 @@ export function FoodMenuPage() {
           ) : null}
         </div>
       </Modal>
+      <MealCount propertyId={propertyId} />
       <Card className="grid gap-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Property">

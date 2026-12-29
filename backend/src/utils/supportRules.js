@@ -29,6 +29,8 @@ const PROTECTED = [
   [/^\/api\/tenants\/[^/]+\/(invite|link)\b/, 'give residents a sign-in or a private link'],
   [/^\/api\/(rent|finance-settings)\b/, 'change rent, dues or rent rules'],
   [/^\/api\/expenses\b/, 'record or change expenses'],
+  [/^\/api\/import\b/, 'add residents from a sheet'],
+  [/^\/api\/room-lists\/[^/]+\/out\b/, 'charge for damage'],
 ]
 
 // Always allowed: leaving, and choosing whose screens to look at.

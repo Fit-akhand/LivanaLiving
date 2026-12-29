@@ -14,6 +14,9 @@ const messageLogSchema = new mongoose.Schema(
     body: { type: String, required: true },
 
     status: { type: String, enum: ['SENT', 'FAILED', 'SKIPPED'], required: true },
+    // What the provider says happened after it was sent. Empty when it is not known (yet).
+    delivery: { type: String, enum: ['QUEUED', 'SENT', 'DELIVERED', 'READ', 'UNDELIVERED', 'FAILED', null], default: null },
+    deliveryCheckedAt: { type: Date, default: null },
     providerId: { type: String, default: null },
     error: { type: String, default: null },
 

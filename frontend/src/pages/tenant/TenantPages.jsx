@@ -4,8 +4,8 @@ import { UpiPhoto } from '../../components/money/UpiPhoto'
 import { BankDetails, CopyRow } from '../../components/money/CopyRow'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { announcementApi, complaintApi, gatewayApi, notificationApi, paymentApi, rentApi, residentApi } from '../../services/apis'
-import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
+import { announcementApi, gatewayApi, notificationApi, paymentApi, rentApi, residentApi } from '../../services/apis'
+import { Button, Card, Field, Input, PageHeader, Select, StatusBadge } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
 import { toast } from '../../store/toastStore'
 import { formatDate, formatINR, nameOf, toInputDate } from '../../utils/format'
@@ -283,40 +283,6 @@ export function TenantPaymentsPage() {
             ),
           },
           { key: 'receipt', header: '', render: (p) => (p.status === 'VERIFIED' ? <Link to={`/tenant/receipts/${p._id}`} className="text-sm text-brand hover:underline">Receipt</Link> : null) },
-        ]}
-      />
-    </div>
-  )
-}
-
-export function TenantComplaintsPage() {
-  const query = useQuery({ queryKey: ['complaints'], queryFn: () => complaintApi.list() })
-  const [form, setForm] = useState({ title: '', description: '', category: 'MAINTENANCE', priority: 'MEDIUM' })
-  const create = useMutation({
-    mutationFn: () => complaintApi.create(form),
-    onSuccess: () => { toast.success('Complaint submitted.'); query.refetch() },
-    onError: (e) => toast.error(e.message),
-  })
-  return (
-    <div>
-      <PageHeader title="Complaints" />
-      <Card className="mb-6 grid gap-3 p-6">
-        <Field label="Title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-        <Field label="Description"><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-        <Field label="Category">
-          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-            {['ELECTRICAL','PLUMBING','CLEANING','FURNITURE','AC','WIFI','SECURITY','MAINTENANCE','OTHER'].map((c) => <option key={c}>{c}</option>)}
-          </Select>
-        </Field>
-        <Button onClick={() => create.mutate()} loading={create.isPending}>Submit</Button>
-      </Card>
-      <DataTable
-        rows={query.data || []}
-        emptyTitle="No complaints"
-        columns={[
-          { key: 'title', header: 'Title' },
-          { key: 'status', header: 'Status', render: (c) => <StatusBadge status={c.status} /> },
-          { key: 'createdAt', header: 'Created', render: (c) => formatDate(c.createdAt) },
         ]}
       />
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, CalendarClock, ClipboardCheck, LogOut, MoreHorizontal, Pencil, SlidersHorizontal, UserPlus, Plus } from 'lucide-react'
+import { BedDouble, ArrowLeftRight, CalendarClock, ClipboardCheck, LogOut, MoreHorizontal, Pencil, SlidersHorizontal, UserPlus, Plus } from 'lucide-react'
 import { advanceApi, allocationApi, bedApi, complaintApi, paymentApi, propertyApi, rentApi, roomApi, tenantApi, enquiryApi } from '../../services/apis'
 import { Button, Card, Field, FilterPills, Input, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui'
 import { DataTable } from '../../components/tables/DataTable'
@@ -68,6 +68,10 @@ export function TenantListPage() {
           <button type="button" onClick={() => navigate('/rooms')} className="rounded-2xl border border-line p-4 text-left active:bg-brand-soft/50">
             <span className="block font-display text-lg text-ink-950">Someone who already lives here</span>
             <span className="block text-sm text-ink-600">On the Rooms map, tap a vacant bed and press “Add resident”.</span>
+          </button>
+          <button type="button" onClick={() => navigate('/import')} className="rounded-2xl border border-line p-4 text-left active:bg-brand-soft/50">
+            <span className="block font-display text-lg text-ink-950">Many at once, from Excel</span>
+            <span className="block text-sm text-ink-600">Fill one sheet for everybody who already lives here.</span>
           </button>
         </div>
       </Modal>
@@ -356,6 +360,9 @@ export function TenantDetailPage() {
                     <Button variant="secondary">Edit</Button>
                   </Link>
                 ) : null}
+                <Link to={`/tenants/${tenantId}/room-list/${t.status === 'ACTIVE' ? 'in' : 'out'}`}>
+                  <Button variant="secondary">Room list</Button>
+                </Link>
                 {t.status !== 'LEFT' && can(user, PERMISSIONS.ADD_DUES) && user?.role !== ROLES.STAFF ? (
                   <Button variant="secondary" onClick={() => setPlanOpen(true)}>Update profile</Button>
                 ) : null}
@@ -472,6 +479,19 @@ export function TenantDetailPage() {
               <span>
                 <span className="block text-sm font-semibold text-ink-950">Move-in checklist</span>
                 <span className="block text-xs text-ink-600">Check ID, photo, agreement &amp; deposit</span>
+              </span>
+            </Link>
+          ) : null}
+          {t ? (
+            <Link
+              to={`/tenants/${tenantId}/room-list/${t.status === 'ACTIVE' ? 'in' : 'out'}`}
+              onClick={() => setActionsOpen(false)}
+              className="pressable flex items-center gap-3 rounded-2xl border border-line bg-paper/50 p-3.5 hover:border-brand/40"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><BedDouble size={18} /></span>
+              <span>
+                <span className="block text-sm font-semibold text-ink-950">Room list</span>
+                <span className="block text-xs text-ink-600">Things in the room, their condition and photos</span>
               </span>
             </Link>
           ) : null}

@@ -63,6 +63,7 @@ const notificationSchema = new mongoose.Schema(
         'SECURITY_ADJUST_APPROVED',
         'SECURITY_ADJUST_DECLINED',
         'ACCOUNT_DELETION',
+        'ROOM_LIST',
 
         'GENERAL',
       ],

@@ -247,6 +247,7 @@ export function SettlementPage() {
             <Line key={d._id} label={`Unpaid rent ${d.billingMonth}${d.lateFee ? ` (incl. late fee ${formatINR(d.lateFee)})` : ''}`} value={`− ${formatINR(d.amount - d.paidAmount)}`} />
           ))}
           {!asArray(p.dues).length ? <Line label="Unpaid rent" value="None" /> : null}
+          {asArray(p.roomCharges).map((d, i) => <Line key={`room-${i}`} label={d.reason} value={`− ${formatINR(d.amount)}`} />)}
           {deductions.map((d, i) => (
             <div key={i} className="flex items-center justify-between gap-4 py-2.5 text-sm">
               <span className="text-ink-600">{d.reason}</span>
@@ -255,6 +256,13 @@ export function SettlementPage() {
           ))}
           <Line label="Refund to tenant" value={formatINR(p.refundAmount)} strong tone="text-success" />
           {p.stillOwed > 0 ? <Line label="Still owed by tenant after the deposit" value={formatINR(p.stillOwed)} tone="text-danger" /> : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className={`min-w-0 flex-1 basis-56 text-sm ${asArray(p.roomCharges).length && p.roomListStatus !== 'AGREED' ? 'text-danger' : 'text-ink-600'}`}>
+            {!p.roomListStatus ? 'The room was not checked at leaving yet.' : p.roomListStatus === 'AGREED' ? 'The resident agreed to the room list.' : 'The resident has not agreed to the room list yet.'}
+          </p>
+          <Link to={`/tenants/${tenantId}/room-list/out`}><Button variant="secondary">Room list at leaving</Button></Link>
         </div>
 
         <div>

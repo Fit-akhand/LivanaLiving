@@ -1,4 +1,5 @@
 import express from 'express'
+import { MAX_BY_HAND, listToRemind, sendByHand } from '../services/rentReminderService.js'
 import { z } from 'zod'
 
 import {
@@ -84,6 +85,12 @@ router.get(
   ),
   getTenantRentPaymentInfo
 )
+
+// Rent reminders by hand: who owes, and send to up to 25 of them.
+router.get('/reminders', protect, validateQuery(z.object({ propertyId: objectId.optional() }).strict()), handle((req) => listToRemind({ user: req.user, ...req.validatedQuery })))
+router.post('/reminders', protect, validate(z.object({
+  tenantIds: z.array(objectId).min(1, 'Choose who to remind.').max(MAX_BY_HAND, `Choose at most ${MAX_BY_HAND} at a time.`),
+}).strict()), handle((req) => sendByHand({ user: req.user, tenantIds: req.body.tenantIds })))
 
 // The Rent page: 50 bills at a time, with search and totals over all of them.
 router.get('/dues/page', protect, validateQuery(z.object({

@@ -8,6 +8,8 @@ import { handle } from '../utils/http.js'
 import { getMyTenancy, giveMyNotice, withdrawMyNotice } from '../services/residentService.js'
 import { getResidentDashboard } from '../services/residentDashboardService.js'
 import { getMenuForResident } from '../services/foodMenuService.js'
+import { myMeals, saveMyMeals } from '../services/mealCountService.js'
+import { MENU_MEALS } from '../models/FoodMenu.js'
 import { tenantForUser } from '../services/access.js'
 import { residentDocsRouter } from './residentDocsRouter.js'
 import { cancelMine, decideMine, inviteGuest, listMyPasses } from '../services/guestPassService.js'
@@ -60,6 +62,12 @@ router.post('/account-deletion', validate(z.object({ note: z.string().trim().max
   handle((req) => askDeletion(req.user, req.body), { status: 201, message: 'Your request has been sent to the owner.' }))
 router.delete('/account-deletion', handle((req) => withdrawDeletion(req.user), { message: 'Request taken back.' }))
 
+// Meals the resident will not eat in the coming days.
+router.get('/meals', handle((req) => myMeals(req.user)))
+router.put('/meals', validate(z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a day.'),
+  skip: z.array(z.enum(MENU_MEALS)).max(4),
+}).strict()), handle((req) => saveMyMeals(req.user, req.body), { message: 'Saved.' }))
 router.get('/food-menu', handle((req) => getMenuForResident(req.user)))
 
 // Guests: approve or decline requests, and invite your own guests.

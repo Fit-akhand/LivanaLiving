@@ -158,6 +158,11 @@ export function OnboardingPage() {
         </ul>
       </Card>
 
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+        <div className="min-w-0 flex-1 basis-56"><h2 className="font-display text-xl text-ink-950">Things in the room</h2><p className="text-sm text-ink-600">Bed, fan, key and the rest, with condition and photo. The resident agrees to it.</p></div>
+        <Link to={`/tenants/${tenantId}/room-list/in`}><Button variant="secondary">Room list</Button></Link>
+      </Card>
+
       {data.money ? <Money data={data} tenantId={tenantId} onDone={refresh} /> : null}
 
       <div id="kyc">

@@ -14,7 +14,7 @@ const emptyMenu = (property) => ({
   updatedAt: null,
 })
 
-const findMenu = async (propertyId) => (await FoodMenu.findOne({ property: propertyId }).lean()) || emptyMenu(propertyId)
+export const findMenu = async (propertyId) => (await FoodMenu.findOne({ property: propertyId }).lean()) || emptyMenu(propertyId)
 
 // Day key for "today" in India, where every property is.
 export const todayKey = (now = new Date()) => {
