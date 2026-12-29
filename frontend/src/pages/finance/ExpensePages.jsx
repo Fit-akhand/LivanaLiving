@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { StepActions, StepProgress } from '../../components/ui/Steps'
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expenseApi, propertyApi } from '../../services/apis'
 import { Badge, Button, Card, EmptyState, ErrorState, Field, FilterPills, Input, PageHeader, Select, StatCard, TableSkeleton, Tabs, Textarea } from '../../components/ui'
@@ -156,17 +156,19 @@ function ExpenseForm({ expense }) {
   const autoPropertyId = currentPropertyId || (propertyList.length === 1 ? propertyList[0]._id : '')
   // An employee's page opens this with ?property=…&salary=… to pay someone who left.
   const [asked] = useSearchParams()
+  // "Record the expense" on a bank line brings its amount, day and transaction number along.
+  const bank = useLocation().state?.bank
   const [form, setForm] = useState(() => ({
     propertyId: (!expense && asked.get('property')) || '',
     category: expense?.category || (asked.get('salary') ? 'SALARY' : 'MAINTENANCE'),
     salaryEmployee: expense?.salaryOf?.employee || (!expense && asked.get('salary')) || '',
     salaryMonth: expense?.salaryOf?.month || '',
     otherType: expense?.otherType || '',
-    amount: expense ? String(expense.amount) : '',
+    amount: expense ? String(expense.amount) : bank ? String(bank.amount) : '',
     paymentMethod: expense?.paymentMethod || 'UPI',
-    expenseDate: toInputDate(expense?.expenseDate || new Date()),
+    expenseDate: toInputDate(expense?.expenseDate || bank?.day || new Date()),
     spentBy: expense && !['none', 'online'].includes(expense.payerKey) ? expense.payerKey : '',
-    transactionNumber: expense?.transactionNumber || '',
+    transactionNumber: expense?.transactionNumber || bank?.ref || '',
     paidTo: expense?.paidTo || '',
     description: expense?.description || '',
   }))

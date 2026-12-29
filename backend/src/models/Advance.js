@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { lockMonths } from './monthLock.js'
 
 // Rent paid early. The owner or a manager takes it, it pays coming rent by itself, and what is left can be
 // given back. Entries are never deleted: a wrong one is cancelled, with the reason kept.
@@ -65,5 +66,7 @@ const advanceSchema = new mongoose.Schema(
 )
 
 advanceSchema.index({ organization: 1, receivedOn: -1 })
+
+lockMonths(advanceSchema, 'Advance')
 
 export default mongoose.models.Advance || mongoose.model('Advance', advanceSchema)

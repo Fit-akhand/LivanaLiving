@@ -1,3 +1,4 @@
+import { assertMonthOpen } from '../models/monthLock.js'
 import Employee from '../models/Employee.js'
 import Attendance from '../models/Attendance.js'
 import PayrollAdjustment from '../models/PayrollAdjustment.js'
@@ -439,6 +440,7 @@ export const payPayroll = async ({ user, payrollId, method, spentBy, reference, 
   notAfterToday(paidOn)
 
   const date = paidOn || todayInIndia()
+  await assertMonthOpen({ property: payroll.property, day: date })
   const paidBy = payroll.netPay > 0 ? await payerFor({ organization: user.organization, propertyId: payroll.property, method, spentBy }) : null
 
   // Take back advances, oldest first, up to the amount shown on the slip.

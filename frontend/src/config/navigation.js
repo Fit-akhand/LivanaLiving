@@ -94,6 +94,8 @@ export const ACCOUNTANT_NAV = [
   { to: '/accounts', label: 'Accounts home' },
   { to: '/accounts/expenses', label: 'Expenses' },
   { to: '/accounts/cash', label: 'Cash with managers' },
+  { to: '/accounts/bank', label: 'Bank statement' },
+  { to: '/accounts/months', label: 'Month end' },
   { to: '/accounts/questions', label: 'Questions' },
   { to: '/accounts/notifications', label: 'Notifications' },
   { to: '/accounts/profile', label: 'Profile' },

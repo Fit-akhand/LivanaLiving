@@ -6,8 +6,9 @@ import Deposit from '../models/Deposit.js'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
 import { dayRange } from '../utils/moneyDates.js'
+import { FROM_SECURITY_NOTE } from '../utils/moneyFacts.js'
 
-export const DEPOSIT_ADJUSTED_NOTE = 'Adjusted from security deposit'
+export const DEPOSIT_ADJUSTED_NOTE = FROM_SECURITY_NOTE
 // Rent taken from a deposit: the note is exactly this, or this followed by the reason.
 export const isDepositAdjusted = (notes) => String(notes || '').startsWith(DEPOSIT_ADJUSTED_NOTE)
 

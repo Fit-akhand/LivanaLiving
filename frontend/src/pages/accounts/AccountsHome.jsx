@@ -19,11 +19,13 @@ export function AccountsHome() {
       {d ? (
         <div className="grid gap-5">
           {!d.from ? <Card className="p-4 text-sm text-warning">The start date for checks is not set yet, so entries can be looked at but not checked.</Card> : null}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <StatCard label="Expenses" value={formatINR(d.expenses.total)} hint={`${d.expenses.count} entries in ${monthLabel(month)}`} onClick={() => open('expenses', { filter: 'all' })} />
             <StatCard label="Checked" value={`${d.checked.count} of ${d.checked.of}`} hint={d.checked.of > d.checked.count ? `${d.checked.of - d.checked.count} left to check` : d.from ? 'All done' : 'Not started'} onClick={() => open('expenses', { filter: 'left' })} />
             <StatCard label="Questions waiting" value={d.questions} hint="No answer yet" onClick={() => open('questions')} />
             <StatCard label="Cash with managers" value={formatINR(d.cash.total)} hint={d.cash.toCount ? `${d.cash.toCount} to count now` : 'Counting is up to date'} onClick={() => open('cash')} />
+            <StatCard label="Bank lines left" value={d.bank.accounts ? d.bank.open : '—'} hint={!d.bank.accounts ? 'No bank account added' : d.bank.uncovered.length ? 'Statement missing for some days' : d.bank.open ? 'Not matched or explained' : 'All matched or explained'} onClick={() => open('bank', { filter: 'open' })} />
+            <StatCard label="Month end" value={monthLabel(month).slice(0, 3)} hint="Figures, sending and closing" onClick={() => open('months')} />
           </div>
           <Card className="p-5">
             <h2 className="font-display text-xl text-ink-950">To look at</h2>

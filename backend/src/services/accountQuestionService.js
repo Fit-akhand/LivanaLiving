@@ -1,5 +1,6 @@
 // Questions the accountant asks, and their answers.
 import AccountQuestion from '../models/AccountQuestion.js'
+import BankLine from '../models/BankLine.js'
 import Expense from '../models/Expense.js'
 import Organization from '../models/Organization.js'
 import PropertyManagerAssignment from '../models/PropertyManagerAssignment.js'
@@ -50,7 +51,7 @@ const receiver = async (organization, personId) => {
 }
 
 // `person`: ask whoever entered it (or the manager) and not the owner.
-export const askQuestion = async ({ user, about, expenseId = null, managerId = null, propertyId = null, person = false, text }) => {
+export const askQuestion = async ({ user, about, expenseId = null, managerId = null, bankLineId = null, propertyId = null, person = false, text }) => {
   if (user.role !== 'ACCOUNTANT') throw createError('Only the accountant can ask here.', 403)
   const mine = (await accountsProperties(user)).map(String)
   const question = { organization: user.organization, about, askedBy: user._id, askedByName: user.name || null }
@@ -60,6 +61,10 @@ export const askQuestion = async ({ user, about, expenseId = null, managerId = n
     if (!expense) throw createError('Expense not found.', 404)
     Object.assign(question, { expense: expense._id, property: expense.property, subject: `${expense.otherType || word(expense.category)} ${rupees(expense.amount)} of ${dmy(todayInIndia(new Date(expense.expenseDate)))}` })
     to = expense.recordedBy
+  } else if (about === 'BANK_LINE') {
+    const line = bankLineId ? await BankLine.findOne({ _id: bankLineId, organization: user.organization }).select('day amount out').lean() : null
+    if (!line) throw createError('Bank line not found.', 404)
+    Object.assign(question, { bankLine: line._id, subject: `Bank line ${rupees(line.amount)} ${line.out ? 'out' : 'in'}, ${dmy(line.day)}` })
   } else {
     if (propertyId && !mine.includes(String(propertyId))) throw createError('You cannot see the accounts of this property.', 403)
     question.property = propertyId

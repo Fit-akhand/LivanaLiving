@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { lockMonths } from './monthLock.js'
 import { EXPENSE_CATEGORIES } from '../constants/expenseCategories.js'
 import proofSchema from './proofSchema.js'
 
@@ -212,6 +213,8 @@ expenseSchema.index({
 })
 
 expenseSchema.index({ 'salaryOf.employee': 1, 'salaryOf.month': 1 }, { sparse: true })
+
+lockMonths(expenseSchema, 'Expense')
 
 const Expense = mongoose.model(
   'Expense',

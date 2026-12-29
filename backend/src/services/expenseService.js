@@ -1,3 +1,4 @@
+import { assertMonthOpen } from '../models/monthLock.js'
 import Enquiry from '../models/Enquiry.js'
 import Expense from '../models/Expense.js'
 import Payroll from '../models/Payroll.js'
@@ -281,6 +282,8 @@ export const addBill = async ({ user, expenseId, file }) => {
 export const removeBill = async ({ user, expenseId, billId }) => {
   const expense = await findExpense(user, expenseId)
   await checkBillAccess(user, expense)
+  // A missing bill may still be added to a closed month, but none is taken off.
+  await assertMonthOpen({ property: expense.property, day: todayInIndia(expense.expenseDate) })
   const updated = await Expense.findOneAndUpdate(
     { _id: expense._id, bills: { $elemMatch: { _id: billId, removedAt: null } } },
     {

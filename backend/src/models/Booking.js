@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { lockMonths } from './monthLock.js'
 import { ID_TYPES, kycDocumentSchema } from './Tenant.js'
 
 export const BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'COMPLETED']
@@ -127,5 +128,7 @@ bookingSchema.index(
     partialFilterExpression: { bed: { $type: 'objectId' }, status: { $in: OPEN_BOOKING_STATUSES } },
   }
 )
+
+lockMonths(bookingSchema, 'Booking')
 
 export default mongoose.models.Booking || mongoose.model('Booking', bookingSchema)

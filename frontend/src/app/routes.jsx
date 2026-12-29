@@ -83,6 +83,8 @@ const PayrollPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'P
 const AccountsHomePage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsHomePage')
 const AccountsExpensesPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsExpensesPage')
 const AccountsCashPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsCashPage')
+const AccountsBankPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsBankPage')
+const AccountsMonthsPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsMonthsPage')
 const AccountsQuestionsPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsQuestionsPage')
 const AccountsCheckPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsCheckPage')
 const AccountQuestionsPage = lazyPage(() => import('../pages/accounts/AccountQuestions'), 'AccountQuestionsPage')
@@ -373,6 +375,8 @@ export function AppRoutes() {
             <Route path="/accounts" element={<AccountsHomePage />} />
             <Route path="/accounts/expenses" element={<AccountsExpensesPage />} />
             <Route path="/accounts/cash" element={<AccountsCashPage />} />
+            <Route path="/accounts/bank" element={<AccountsBankPage />} />
+            <Route path="/accounts/months" element={<AccountsMonthsPage />} />
             <Route path="/accounts/questions" element={<AccountsQuestionsPage />} />
             <Route path="/accounts/notifications" element={<NotificationPage />} />
             <Route path="/accounts/notifications/:notificationId" element={<NotificationDetailPage />} />

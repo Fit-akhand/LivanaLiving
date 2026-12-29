@@ -41,9 +41,10 @@ export const useRefreshAccounts = () => {
   return () => { for (const key of ['accounts', 'account-questions']) qc.invalidateQueries({ queryKey: [key] }) }
 }
 
-export function ScopePicker({ withMonth = true }) {
+export function ScopePicker({ withMonth = true, withPlaces = true }) {
   const { month, propertyId, set } = useScope()
-  const places = useSetup().data?.properties || []
+  const all = useSetup().data?.properties || []
+  const places = withPlaces ? all : []
   if (!withMonth && places.length < 2) return null
   return (
     <div className="mb-4 grid gap-3 sm:max-w-lg sm:grid-cols-2">

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { lockMonths } from './monthLock.js'
 import proofSchema from './proofSchema.js'
 
 // The security deposit a tenant paid when moving in, any mid-stay rent adjustments, and what happened when they left.
@@ -62,5 +63,7 @@ const depositSchema = new mongoose.Schema(
   },
   { timestamps: true }
 )
+
+lockMonths(depositSchema, 'Deposit')
 
 export default mongoose.model('Deposit', depositSchema)

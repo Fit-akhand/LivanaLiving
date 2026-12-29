@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { lockMonths } from './monthLock.js'
 import proofSchema from './proofSchema.js'
 
 const paymentSchema = new mongoose.Schema(
@@ -167,6 +168,8 @@ paymentSchema.index({ organization: 1, property: 1, paymentDate: 1 })
 
 // The Payments page lists the newest first.
 paymentSchema.index({ organization: 1, property: 1, createdAt: -1 })
+
+lockMonths(paymentSchema, 'Payment')
 
 const Payment = mongoose.model(
   'Payment',

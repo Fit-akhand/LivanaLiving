@@ -8,8 +8,8 @@
 - Phase 6: Employees, advances and salary entries - Done
 - Phase 7: Cash with managers and End of day - Done
 - Phase 8: Accountant sign-in and checks - Done
-- Phase 9: Bank statement and month end - Working
-- Phase 10: Admin control, full check and going live - Not started
+- Phase 9: Bank statement and month end - Done
+- Phase 10: Admin control, full check and going live - Working
 
 ## Before going live
 - Phase 1: the owner reads the wording of /privacy and /terms (`frontend/src/pages/public/LegalPages.jsx`).
@@ -26,3 +26,6 @@
 - Phase 7: open Cash and press "Start counting" for each manager, with the day and the cash they held that morning. Until then nothing is counted.
 - Phase 8: the owner gives the start date for checks; set it on the server as `ACCOUNTS_FROM` (YYYY-MM-DD). Until then an accountant can look, but not check.
 - Phase 8: the owner adds the accountant in Accounts check, Accountant, and chooses their properties.
+- Phase 9: the owner adds each bank account by name in Accounts check, Bank (never the number). The accountant can then read statements.
+- Phase 9: nothing is locked until the accountant sends a month. The first month is the month of `ACCOUNTS_FROM`.
+- Phase 9: the new unique indexes are only on new, empty collections (bank lines, month ends). Nothing to check.

@@ -1,3 +1,5 @@
+import { assertMonthOpen } from '../models/monthLock.js'
+import { todayInIndia } from '../utils/passRules.js'
 import Payment from '../models/Payment.js'
 import RentDue from '../models/RentDue.js'
 import Tenant from '../models/Tenant.js'
@@ -623,6 +625,10 @@ export const createTenantPayment = async ({
   // ------------------------------------------------
   // CREATE PAYMENT
   // ------------------------------------------------
+
+  await assertMonthOpen({ property: rentDue.property, day: todayInIndia(new Date(paymentData.paymentDate)) }, {
+    message: () => 'The accounts of that month are closed. Please give the payment to your manager.',
+  })
 
   const { result: payment, repeated } = await saveOnce({
     user, key, action: 'TENANT_PAYMENT', payload: paymentData,

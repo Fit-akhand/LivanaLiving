@@ -1,4 +1,5 @@
 // The accountant's pages, and the owner's view of them: what was spent, what was checked, and the cash.
+import { assertMonthOpen } from '../models/monthLock.js'
 import AccountQuestion from '../models/AccountQuestion.js'
 import CashBook from '../models/CashBook.js'
 import CashCount from '../models/CashCount.js'
@@ -12,6 +13,7 @@ import { currentMonth, monthRange } from '../utils/moneyDates.js'
 import { todayInIndia } from '../utils/passRules.js'
 import { createError, notifyStaff } from './access.js'
 import { accountsProperties } from './accountantService.js'
+import { bankState } from './bankService.js'
 import { cashOfDay } from './cashService.js'
 import { round2, sumOf } from './moneyMoves.js'
 import { createNotifications } from './notificationService.js'
@@ -80,14 +82,14 @@ export const listForCheck = async ({ user, month, propertyId, filter = 'left', f
 }
 
 export const accountsHome = async ({ user, month = currentMonth(), propertyId }) => {
-  const [expenses, cash, questions] = await Promise.all([expensesOf(user, { month, propertyId }), cashOfManagers(user, propertyId), AccountQuestion.countDocuments({ ...(await questionsScope(user)), status: 'WAITING' })])
+  const [expenses, cash, questions, bank] = await Promise.all([expensesOf(user, { month, propertyId }), cashOfManagers(user, propertyId), AccountQuestion.countDocuments({ ...(await questionsScope(user)), status: 'WAITING' }), bankState({ organization: user.organization, month })])
   const active = expenses.filter((e) => e.status === 'ACTIVE')
   const due = active.filter((e) => e.checkable)
   return {
     month, from: accountsFrom(),
     expenses: { total: sumOf(active), count: active.length },
     checked: { count: due.filter((e) => e.state === 'CHECKED').length, of: due.length },
-    questions,
+    questions, bank: { accounts: bank.accounts, open: bank.open, uncovered: bank.uncovered },
     cash: { total: round2(cash.reduce((t, m) => t + (m.expected || 0), 0)), managers: cash.filter((m) => m.started).length, toCount: cash.filter((m) => m.due).length },
     look: Object.fromEntries(['TWICE', 'NO_BILL', 'NO_NUMBER', 'NO_PAYER', 'CHANGED'].map((flag) => [flag, expenses.filter((e) => e.flags.includes(flag)).length])),
   }
@@ -116,6 +118,8 @@ export const checkExpenses = async ({ user, items }) => {
 
 export const uncheckExpense = async ({ user, id }) => {
   accountantOnly(user)
+  const expense = await Expense.findOne({ _id: id, organization: user.organization }).select('property expenseDate').lean()
+  if (expense) await assertMonthOpen({ property: expense.property, day: todayInIndia(new Date(expense.expenseDate)) })
   const done = await Expense.updateOne({ _id: id, organization: user.organization, property: { $in: await placesFor(user) } }, { $set: { check: null } }, { timestamps: false })
   if (!done.matchedCount) throw createError('Expense not found.', 404)
   return { checked: false }
