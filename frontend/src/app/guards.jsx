@@ -35,18 +35,19 @@ export function ProtectedRoute() {
 export function StaffAppGate() {
   const user = useAuthStore((s) => s.user)
 
-  if (user?.role === ROLES.TENANT) {
-    return <Navigate to="/tenant" replace />
+  // Residents and accountants have pages of their own.
+  if (user?.role === ROLES.TENANT || user?.role === ROLES.ACCOUNTANT) {
+    return <Navigate to={homePath(user.role)} replace />
   }
 
   return <Outlet />
 }
 
-export function TenantAppGate() {
+export function AppGate({ role }) {
   const user = useAuthStore((s) => s.user)
 
-  if (user?.role !== ROLES.TENANT) {
-    return <Navigate to="/dashboard" replace />
+  if (user?.role !== role) {
+    return <Navigate to={homePath(user?.role)} replace />
   }
 
   return <Outlet />

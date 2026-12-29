@@ -22,6 +22,8 @@ export const billMissing = (expense) =>
 export const showExpense = (expense) => ({
   ...expense,
   bills: currentBills(expense).map(({ _id, mimeType, addedByName, addedAt }) => ({ _id, mimeType, addedByName, addedAt })),
+  // The accountant's check is shown on the accounts pages only.
+  check: undefined,
   payerKey: payerKey(expense.paidBy),
   noBill: billMissing(expense),
 })

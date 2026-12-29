@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { announcementApi, complaintApi, notificationApi, propertyApi, tenantApi } from '../../services/apis'
 import { Button, Card, Field, FilterPills, Input, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui'
@@ -211,6 +211,7 @@ export function AnnouncementDetailPage() {
 }
 
 export function NotificationPage() {
+  const { pathname } = useLocation()
   const [filter, setFilter] = useKept('filter', '')
   const query = useQuery({
     queryKey: ['notifications', filter],
@@ -230,7 +231,7 @@ export function NotificationPage() {
       </Select>
       <div className="grid gap-3">
         {items.map((n) => (
-          <Link key={n._id} to={`/notifications/${n._id}`} className={`rounded-xl border border-line bg-card p-4 ${n.isRead ? '' : 'border-navy-900/30'}`}>
+          <Link key={n._id} to={`${pathname}/${n._id}`} className={`rounded-xl border border-line bg-card p-4 ${n.isRead ? '' : 'border-navy-900/30'}`}>
             <div className="flex justify-between gap-3">
               <p className="font-medium">{n.title || n.type}</p>
               {!n.isRead ? <span className="text-xs text-brand">Unread</span> : null}

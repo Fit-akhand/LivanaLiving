@@ -1,13 +1,13 @@
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, UserCog, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button, Field, Input } from '../../components/ui'
 import { authApi } from '../../services/authApi'
 import { fieldErrors } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
 import { toast } from '../../store/toastStore'
 import { passwordStrength } from '../../utils/format'
-import { managerApi, staffApi, tenantApi } from '../../services/apis'
+import { accountantApi, managerApi, staffApi, tenantApi } from '../../services/apis'
 import { homePath } from '../../config/authz'
 
 function AuthSurface({ children }) {
@@ -567,6 +567,52 @@ export function ActivateStaffPage() {
           Activate
         </Button>
       </form>
+      <p className="mt-5 text-center text-sm text-ink-600">Already have a password? <Link to="/login" className="font-medium text-brand underline-offset-4 hover:underline">Sign in</Link></p>
+    </AuthSurface>
+  )
+}
+
+export function ActivateAccountantPage() {
+  const { token } = useParams()
+  const navigate = useNavigate()
+  const [info, setInfo] = useState(null)
+  const [password, setPassword] = useState('')
+  const [again, setAgain] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    accountantApi.openLink(token).then(setInfo).catch((err) => setError(err.message))
+  }, [token])
+
+  async function onSubmit(e) {
+    e.preventDefault()
+    if (password !== again) return setError('The two passwords are not the same.')
+    setLoading(true)
+    setError('')
+    try {
+      await accountantApi.useLink(token, password)
+      toast.success('Your password is saved. Please sign in.')
+      navigate('/login')
+    } catch (err) {
+      setError(err.errors?.[0]?.message || err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <AuthSurface>
+      <h1 className="font-display text-3xl text-ink-950">{info?.again ? 'Choose a new password' : 'Accountant sign-in'}</h1>
+      {info ? <p className="mt-2 text-sm text-ink-600">{info.name}{info.organization ? ` · ${info.organization}` : ''}</p> : null}
+      {error ? <p className="mt-6 text-sm text-danger" role="alert">{error}</p> : null}
+      {info ? (
+        <form className="mt-8 grid gap-4" onSubmit={onSubmit}>
+          <PasswordField id="acc-pass" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <PasswordField id="acc-again" label="Password again" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
+          <Button type="submit" loading={loading} disabled={password.length < 8 || !again} className="w-full" size="lg">Save password</Button>
+        </form>
+      ) : null}
       <p className="mt-5 text-center text-sm text-ink-600">Already have a password? <Link to="/login" className="font-medium text-brand underline-offset-4 hover:underline">Sign in</Link></p>
     </AuthSurface>
   )

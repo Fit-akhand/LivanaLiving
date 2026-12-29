@@ -32,6 +32,33 @@ const saveBlob = async (url, params, fallback) => {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 
+// The accountant's pages, and the owner's view of them.
+export const accountsApi = {
+  setup: () => get('/accounts/setup'),
+  home: (params) => get('/accounts/home', params),
+  expenses: (params) => get('/accounts/expenses', params),
+  check: (items) => mutate('post', '/accounts/expenses/check', { items }),
+  uncheck: (id) => mutate('post', `/accounts/expenses/${id}/uncheck`, {}),
+  billUrl: (id, billId) => `${apiClient.defaults.baseURL}/accounts/expenses/${id}/bills/${billId}`,
+  cash: (params) => get('/accounts/cash', params),
+  count: (managerId, body) => mutate('post', `/accounts/cash/${managerId}/count`, body),
+  questions: () => get('/account-questions', undefined, 'questions'),
+  ask: (body) => mutate('post', '/account-questions', body),
+  write: (id, text) => mutate('post', `/account-questions/${id}/messages`, { text }),
+  settle: (id) => mutate('post', `/account-questions/${id}/settle`, {}),
+}
+
+export const accountantApi = {
+  list: () => get('/accountants', undefined, 'accountants'),
+  add: (body) => mutate('post', '/accountants', body),
+  link: (id) => mutate('post', `/accountants/${id}/link`, {}),
+  setProperties: (id, propertyIds) => mutate('put', `/accountants/${id}/properties`, { propertyIds }),
+  setOn: (id, on) => mutate('patch', `/accountants/${id}/status`, { on }),
+  remove: (id) => mutate('delete', `/accountants/${id}`),
+  openLink: (token) => get(`/accountants/link/${token}`),
+  useLink: (token, password) => mutate('post', `/accountants/link/${token}`, { password }),
+}
+
 export const cashApi = {
   everyone: () => get('/cash'),
   book: (params) => get('/cash/book', params),

@@ -42,6 +42,8 @@ const userSchema = new mongoose.Schema(
         'PROPERTY_MANAGER',
         'STAFF',
         'TENANT',
+        // Checks the accounts of chosen properties. See utils/accountantRules.js.
+        'ACCOUNTANT',
       ],
       required: true,
     },

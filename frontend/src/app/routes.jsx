@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AuthLayout, DashboardLayout, TenantLayout } from '../layouts/AppLayouts'
-import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, TenantAppGate } from './guards'
+import { AccountantLayout, AuthLayout, DashboardLayout, TenantLayout } from '../layouts/AppLayouts'
+import { ProtectedRoute, PublicOnly, RoleRoute, StaffAppGate, AppGate } from './guards'
 import { PERMISSIONS, ROLES } from '../config/permissions'
 import { Button, Card } from '../components/ui'
 import { Link } from 'react-router-dom'
@@ -80,6 +80,13 @@ const EmployeeDetailPage = lazyPage(() => import('../pages/employees/EmployeePag
 const EmployeeFormPage = lazyPage(() => import('../pages/employees/EmployeePages'), 'EmployeeFormPage')
 const EmployeeListPage = lazyPage(() => import('../pages/employees/EmployeePages'), 'EmployeeListPage')
 const PayrollPage = lazyPage(() => import('../pages/employees/PayrollPages'), 'PayrollPage')
+const AccountsHomePage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsHomePage')
+const AccountsExpensesPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsExpensesPage')
+const AccountsCashPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsCashPage')
+const AccountsQuestionsPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsQuestionsPage')
+const AccountsCheckPage = lazyPage(() => import('../pages/accounts/AccountsPages'), 'AccountsCheckPage')
+const AccountQuestionsPage = lazyPage(() => import('../pages/accounts/AccountQuestions'), 'AccountQuestionsPage')
+const ActivateAccountantPage = lazyPage(() => import('../pages/auth/AuthPages'), 'ActivateAccountantPage')
 const CashPage = lazyPage(() => import('../pages/finance/CashPage'), 'CashPage')
 const EndOfDayPage = lazyPage(() => import('../pages/finance/EndOfDayPage'), 'EndOfDayPage')
 const SalaryAdvancesPage = lazyPage(() => import('../pages/employees/SalaryAdvancesPage'), 'SalaryAdvancesPage')
@@ -170,6 +177,7 @@ export function AppRoutes() {
         </Route>
         <Route path="/tenant/accept-invitation" element={<AcceptTenantPage />} />
         <Route path="/manager/activate/:token" element={<ActivateManagerPage />} />
+        <Route path="/accountant/activate/:token" element={<ActivateAccountantPage />} />
         <Route path="/staff/activate/:token" element={<ActivateStaffPage />} />
       </Route>
 
@@ -200,6 +208,7 @@ export function AppRoutes() {
               <Route path="/document-templates" element={<TemplatePage />} />
               <Route path="/public-page" element={<ListingPage />} />
               <Route path="/prices" element={<PricingPage />} />
+              <Route path="/accounts-check" element={<AccountsCheckPage />} />
               <Route path="/deposits" element={<DepositListPage />} />
               <Route path="/import" element={<ImportPage />} />
               <Route path="/tenants/new" element={<TenantFormPage mode="create" />} />
@@ -228,6 +237,7 @@ export function AppRoutes() {
               <Route path="/cash" element={<CashPage />} />
               <Route path="/end-of-day" element={<EndOfDayPage />} />
             </Route>
+            <Route path="/account-questions" element={<AccountQuestionsPage />} />
             <Route path="/notifications" element={<NotificationPage />} />
             <Route path="/notifications/:notificationId" element={<NotificationDetailPage />} />
 
@@ -339,7 +349,7 @@ export function AppRoutes() {
           </Route>
         </Route>
 
-        <Route element={<TenantAppGate />}>
+        <Route element={<AppGate role={ROLES.TENANT} />}>
           <Route element={<TenantLayout />}>
             <Route path="/tenant" element={<TenantDashboardPage />} />
             <Route path="/tenant/stay" element={<TenantStayPage />} />
@@ -355,6 +365,18 @@ export function AppRoutes() {
             <Route path="/tenant/announcements" element={<TenantAnnouncementsPage />} />
             <Route path="/tenant/notifications" element={<TenantNotificationsPage />} />
             <Route path="/tenant/profile" element={<TenantProfilePage />} />
+          </Route>
+        </Route>
+
+        <Route element={<AppGate role={ROLES.ACCOUNTANT} />}>
+          <Route element={<AccountantLayout />}>
+            <Route path="/accounts" element={<AccountsHomePage />} />
+            <Route path="/accounts/expenses" element={<AccountsExpensesPage />} />
+            <Route path="/accounts/cash" element={<AccountsCashPage />} />
+            <Route path="/accounts/questions" element={<AccountsQuestionsPage />} />
+            <Route path="/accounts/notifications" element={<NotificationPage />} />
+            <Route path="/accounts/notifications/:notificationId" element={<NotificationDetailPage />} />
+            <Route path="/accounts/profile" element={<ProfilePage />} />
           </Route>
         </Route>
       </Route>

@@ -19,6 +19,8 @@ export const NAV_GROUPS = [
       { to: '/expenses', label: 'Expenses', permission: PERMISSIONS.VIEW_EXPENSES },
       { to: '/cash', label: 'Cash', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
       { to: '/end-of-day', label: 'End of day', roles: [ROLES.BUSINESS_OWNER, ROLES.LANDLORD, ROLES.PROPERTY_MANAGER] },
+      { to: '/accounts-check', label: 'Accounts check', roles: [ROLES.BUSINESS_OWNER] },
+      { to: '/account-questions', label: 'Account questions', roles: [ROLES.LANDLORD, ROLES.PROPERTY_MANAGER, ROLES.STAFF] },
       { to: '/reconcile', label: 'Bank matching', permission: PERMISSIONS.VERIFY_PAYMENTS },
       { to: '/deposits', label: 'Deposits', roles: [ROLES.BUSINESS_OWNER] },
     ],
@@ -86,6 +88,15 @@ export const NAV_GROUPS = [
       { to: '/profile', label: 'Profile' },
     ],
   },
+]
+
+export const ACCOUNTANT_NAV = [
+  { to: '/accounts', label: 'Accounts home' },
+  { to: '/accounts/expenses', label: 'Expenses' },
+  { to: '/accounts/cash', label: 'Cash with managers' },
+  { to: '/accounts/questions', label: 'Questions' },
+  { to: '/accounts/notifications', label: 'Notifications' },
+  { to: '/accounts/profile', label: 'Profile' },
 ]
 
 export const TENANT_NAV = [

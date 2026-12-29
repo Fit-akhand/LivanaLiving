@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken'
 import User from '../models/User.js'
 import { logSupport, viewedUser } from '../services/supportService.js'
 import { supportRefusal } from '../utils/supportRules.js'
+import { accountantRefused } from '../utils/accountantRules.js'
 import { demoRefuses } from '../utils/demoRules.js'
 import { MINUTE, byIp, rateLimit } from './rateLimit.js'
 
@@ -51,6 +52,13 @@ export const protect = async (req, res, next) => {
       return res.status(403).json({
         success: false,
         message: 'Your account is not active.',
+      })
+    }
+
+    if (user.role === 'ACCOUNTANT' && accountantRefused(req.originalUrl)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have permission to perform this action.',
       })
     }
 

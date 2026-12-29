@@ -74,6 +74,7 @@ export function canAccessRoute(user, permission, roles) {
 
 export function homePath(role) {
   if (role === ROLES.TENANT) return '/tenant'
+  if (role === ROLES.ACCOUNTANT) return '/accounts'
 
   return '/dashboard'
 }

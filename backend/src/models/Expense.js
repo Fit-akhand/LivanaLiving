@@ -100,6 +100,16 @@ const expenseSchema = new mongoose.Schema(
       default: null,
     },
 
+    // The accountant looked at it and said it is right. `of` is what was seen (utils/accountRules.js): when the
+    // entry no longer matches it, the check has fallen away.
+    check: {
+      type: new mongoose.Schema(
+        { of: { type: String, required: true }, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: String },
+        { _id: false }
+      ),
+      default: null,
+    },
+
     // UPI, bank or card reference. Optional.
     transactionNumber: {
       type: String,

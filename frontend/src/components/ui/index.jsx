@@ -529,13 +529,18 @@ export function Tabs({
   // On a phone the row scrolls sideways: keep the chosen tab in view, also when a link opens a later tab.
   const row = useRef(null)
   useEffect(() => {
-    const strip = row.current
-    const active = strip?.querySelector('[aria-selected="true"]')
-    if (!strip || !active) return
-    const left = active.offsetLeft - strip.offsetLeft
-    if (left < strip.scrollLeft || left + active.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollTo({ left: Math.max(0, left - 16) })
+    const show = () => {
+      const strip = row.current
+      const active = strip?.querySelector('[aria-selected="true"]')
+      if (!strip || !active) return
+      const left = active.offsetLeft - strip.offsetLeft
+      if (left < strip.scrollLeft || left + active.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+        strip.scrollTo({ left: Math.max(0, left - 16) })
+      }
     }
+    show()
+    // The words get wider when the fonts arrive.
+    document.fonts?.ready.then(show)
   }, [value])
   return (
     <div

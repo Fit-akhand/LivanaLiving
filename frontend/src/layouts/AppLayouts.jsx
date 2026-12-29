@@ -32,6 +32,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageCircleQuestion,
   MessageSquareWarning,
   PhoneCall,
   Plus,
@@ -51,7 +52,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useAuthStore } from '../store/authStore'
 import { usePropertyStore } from '../store/propertyStore'
-import { NAV_GROUPS, TENANT_NAV } from '../config/navigation'
+import { ACCOUNTANT_NAV, NAV_GROUPS, TENANT_NAV } from '../config/navigation'
 import { canAccessNavItem } from '../config/authz'
 import { ROLES } from '../config/permissions'
 import {
@@ -150,6 +151,8 @@ function NavIcon({ item }) {
   if (label.includes('food')) return <UtensilsCrossed {...props} />
   if (label.includes('setting')) return <Settings2 {...props} />
   if (label.includes('profile')) return <UserRound {...props} />
+  if (label.includes('question')) return <MessageCircleQuestion {...props} />
+  if (label.includes('cash')) return <WalletCards {...props} />
   if (label.includes('finance')) return <WalletCards {...props} />
 
   return <ClipboardList {...props} />
@@ -451,7 +454,7 @@ function BottomBar({ items, counts = {}, menuOpen = false, onMore, onQuick }) {
       <NavLink
         key={to}
         to={to}
-        end={to === '/tenant' || to === '/dashboard'}
+        end={to === '/tenant' || to === '/accounts' || to === '/dashboard'}
         className={({ isActive }) => `${cell} ${isActive ? 'text-brand' : 'text-ink-500 hover:text-ink-900'}`}
       >
         {({ isActive }) => (
@@ -543,6 +546,13 @@ const TENANT_TABS = [
   { to: '/tenant/complaints', label: 'Help', Icon: MessageSquareWarning },
 ]
 
+const ACCOUNTANT_TABS = [
+  { to: '/accounts', label: 'Home', Icon: LayoutDashboard },
+  { to: '/accounts/expenses', label: 'Expenses', Icon: Receipt },
+  { to: '/accounts/cash', label: 'Cash', Icon: WalletCards },
+  { to: '/accounts/questions', label: 'Questions', Icon: MessageCircleQuestion },
+]
+
 function Sidebar({
   user,
   groups,
@@ -555,7 +565,7 @@ function Sidebar({
   logout,
   navigate,
   onNavigate,
-  tenant = false,
+  simple = null,
   counts = {},
 }) {
   return (
@@ -565,7 +575,7 @@ function Sidebar({
         <Link to="/" aria-label={`${BRAND.name} home`} className="min-w-0"><BrandLockup /></Link>
       </div>
 
-      {!tenant ? (
+      {!simple ? (
         <div className="border-b border-line pt-3">
           <PropertySelector
             properties={properties}
@@ -581,9 +591,9 @@ function Sidebar({
       {/* Navigation */}
       <nav
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 [-webkit-overflow-scrolling:touch]"
-        aria-label={tenant ? 'Resident navigation' : 'Main navigation'}
+        aria-label={simple ? `${simple.role} navigation` : 'Main navigation'}
       >
-        {!tenant ? (
+        {!simple ? (
           groups.map((group) => (
             <NavGroup key={group.id} group={group}>
                 {group.items.map((item) => (
@@ -614,11 +624,11 @@ function Sidebar({
         ) : (
           <>
             <div className="space-y-1">
-              {TENANT_NAV.map((item) => (
+              {simple.nav.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  end={item.to === '/tenant'}
+                  end={item.to === simple.home}
                   className={({ isActive }) =>
                     navClass(isActive)
                   }
@@ -641,16 +651,16 @@ function Sidebar({
         )}
       </nav>
 
-      {tenant ? <SupportCard onNavigate={onNavigate} /> : null}
+      {simple?.contacts ? <SupportCard onNavigate={onNavigate} /> : null}
 
       {/* One row for everyone: picture, name and role (a link to the profile), and a sign-out button. */}
       <div className="border-t border-line p-3">
         <div className="flex items-center gap-1.5">
-          <Link to={tenant ? '/tenant/profile' : '/profile'} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition hover:bg-ink-50" aria-label="Open your profile">
+          <Link to={simple ? `${simple.home}/profile` : '/profile'} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition hover:bg-ink-50" aria-label="Open your profile">
             <UserAvatar user={user} />
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold text-ink-950">{user?.name}</span>
-              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-500">{tenant ? 'Resident' : String(user?.role || '').replaceAll('_', ' ')}</span>
+              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-500">{simple ? simple.role : String(user?.role || '').replaceAll('_', ' ')}</span>
             </span>
           </Link>
           <button
@@ -939,10 +949,16 @@ export function DashboardLayout() {
 }
 
 /* =========================================================
-   TENANT LAYOUT
+   RESIDENT AND ACCOUNTANT LAYOUT
 ========================================================= */
 
-export function TenantLayout() {
+export const TenantLayout = () => <SimpleLayout simple={RESIDENT_APP} tabs={TENANT_TABS} />
+export const AccountantLayout = () => <SimpleLayout simple={ACCOUNTANT_APP} tabs={ACCOUNTANT_TABS} />
+
+const RESIDENT_APP = { home: '/tenant', nav: TENANT_NAV, role: 'Resident', contacts: true }
+const ACCOUNTANT_APP = { home: '/accounts', nav: ACCOUNTANT_NAV, role: 'Accountant' }
+
+function SimpleLayout({ simple, tabs }) {
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
 
@@ -973,7 +989,7 @@ export function TenantLayout() {
           onRetryProperties={() => {}}
           logout={logout}
           navigate={navigate}
-          tenant
+          simple={simple}
         />
       </aside>
 
@@ -999,7 +1015,7 @@ export function TenantLayout() {
               onRetryProperties={() => {}}
               logout={logout}
               navigate={navigate}
-              tenant
+              simple={simple}
               onNavigate={() => setOpen(false)}
             />
           </div>
@@ -1013,12 +1029,12 @@ export function TenantLayout() {
         <header className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-all duration-200 ${scrolled ? 'border-line bg-card/95 shadow-[0_8px_24px_-12px_rgba(15,23,42,.2)]' : 'border-line/70 bg-card/80'}`}>
           <div className="flex h-14 items-center gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <Link to="/tenant" className="flex min-h-11 min-w-0 items-center lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
+              <Link to={simple.home} className="flex min-h-11 min-w-0 items-center lg:hidden" aria-label={`${BRAND.name} home`}><BrandLockup small tagline={false} /></Link>
             </div>
 
             <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
               <ThemeToggle />
-              <NotificationButton to="/tenant/notifications" count={unreadQuery.data} />
+              <NotificationButton to={`${simple.home}/notifications`} count={unreadQuery.data} />
             </div>
           </div>
         </header>
@@ -1033,7 +1049,7 @@ export function TenantLayout() {
         </main>
       </div>
 
-      <BottomBar items={TENANT_TABS} menuOpen={open} onMore={() => setOpen(true)} />
+      <BottomBar items={tabs} menuOpen={open} onMore={() => setOpen(true)} />
     </div>
   )
 }

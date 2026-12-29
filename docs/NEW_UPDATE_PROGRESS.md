@@ -7,8 +7,8 @@
 - Phase 5: Expenses: who paid, bill, and tap to see the breakdown - Done
 - Phase 6: Employees, advances and salary entries - Done
 - Phase 7: Cash with managers and End of day - Done
-- Phase 8: Accountant sign-in and checks - Working
-- Phase 9: Bank statement and month end - Not started
+- Phase 8: Accountant sign-in and checks - Done
+- Phase 9: Bank statement and month end - Working
 - Phase 10: Admin control, full check and going live - Not started
 
 ## Before going live
@@ -24,3 +24,5 @@
 - Phase 6: `checkBeforeIndexes.js` also counts sign-ins with two employee records. It must be 0.
 - Phase 6: "Mark attendance" now also shows employees' personal details and documents. Check which managers have it.
 - Phase 7: open Cash and press "Start counting" for each manager, with the day and the cash they held that morning. Until then nothing is counted.
+- Phase 8: the owner gives the start date for checks; set it on the server as `ACCOUNTS_FROM` (YYYY-MM-DD). Until then an accountant can look, but not check.
+- Phase 8: the owner adds the accountant in Accounts check, Accountant, and chooses their properties.
